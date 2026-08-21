@@ -1,0 +1,56 @@
+{
+  "dataset_rows": 53043,
+  "labels": [
+    "Anxiety",
+    "Bipolar",
+    "Depression",
+    "Normal",
+    "Personality disorder",
+    "Stress",
+    "Suicidal"
+  ],
+  "models": [
+    {
+      "model": "SVM",
+      "samples": 15805,
+      "accuracy": 0.7699,
+      "macro_f1": 0.7306,
+      "micro_f1": 0.7699,
+      "weighted_f1": 0.7688,
+      "cohen_kappa": 0.7008,
+      "prediction_file": "preds\\val_predictions_svm.csv",
+      "split": {
+        "validation_fraction": 0.3,
+        "random_seed": 42
+      }
+    },
+    {
+      "model": "LSTM",
+      "samples": 15805,
+      "accuracy": 0.7548,
+      "macro_f1": 0.7057,
+      "micro_f1": 0.7548,
+      "weighted_f1": 0.7562,
+      "cohen_kappa": 0.6799,
+      "prediction_file": "preds\\val_predictions_lstm.csv",
+      "split": {
+        "validation_fraction": 0.3,
+        "random_seed": 42
+      }
+    },
+    {
+      "model": "BERT",
+      "samples": 15913,
+      "accuracy": 0.836,
+      "macro_f1": 0.8106,
+      "micro_f1": 0.836,
+      "weighted_f1": 0.8367,
+      "cohen_kappa": 0.7871,
+      "prediction_file": "preds\\val_predictions_bert.csv",
+      "split": {
+        "validation_fraction": 0.3,
+        "random_seed": 42
+      }
+    }
+  ]
+}

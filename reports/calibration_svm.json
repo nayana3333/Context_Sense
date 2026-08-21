@@ -1,0 +1,224 @@
+{
+  "model": "SVM",
+  "temperature": 0.5,
+  "samples": 15805,
+  "accuracy_on_this_split": 0.7699,
+  "ece_before": 0.2395,
+  "ece_after": 0.0146,
+  "improvement": 0.2249,
+  "reliability_before": [
+    {
+      "bin_low": 0.0,
+      "bin_high": 0.067,
+      "count": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin_low": 0.067,
+      "bin_high": 0.133,
+      "count": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin_low": 0.133,
+      "bin_high": 0.2,
+      "count": 65,
+      "avg_confidence": 0.1908,
+      "accuracy": 0.2154
+    },
+    {
+      "bin_low": 0.2,
+      "bin_high": 0.267,
+      "count": 835,
+      "avg_confidence": 0.2406,
+      "accuracy": 0.3413
+    },
+    {
+      "bin_low": 0.267,
+      "bin_high": 0.333,
+      "count": 1593,
+      "avg_confidence": 0.3014,
+      "accuracy": 0.4884
+    },
+    {
+      "bin_low": 0.333,
+      "bin_high": 0.4,
+      "count": 1884,
+      "avg_confidence": 0.3675,
+      "accuracy": 0.6072
+    },
+    {
+      "bin_low": 0.4,
+      "bin_high": 0.467,
+      "count": 2029,
+      "avg_confidence": 0.4332,
+      "accuracy": 0.722
+    },
+    {
+      "bin_low": 0.467,
+      "bin_high": 0.533,
+      "count": 1949,
+      "avg_confidence": 0.4997,
+      "accuracy": 0.8091
+    },
+    {
+      "bin_low": 0.533,
+      "bin_high": 0.6,
+      "count": 1833,
+      "avg_confidence": 0.5664,
+      "accuracy": 0.8718
+    },
+    {
+      "bin_low": 0.6,
+      "bin_high": 0.667,
+      "count": 1646,
+      "avg_confidence": 0.6328,
+      "accuracy": 0.9119
+    },
+    {
+      "bin_low": 0.667,
+      "bin_high": 0.733,
+      "count": 1602,
+      "avg_confidence": 0.7014,
+      "accuracy": 0.9463
+    },
+    {
+      "bin_low": 0.733,
+      "bin_high": 0.8,
+      "count": 1113,
+      "avg_confidence": 0.765,
+      "accuracy": 0.9524
+    },
+    {
+      "bin_low": 0.8,
+      "bin_high": 0.867,
+      "count": 702,
+      "avg_confidence": 0.8297,
+      "accuracy": 0.9744
+    },
+    {
+      "bin_low": 0.867,
+      "bin_high": 0.933,
+      "count": 385,
+      "avg_confidence": 0.8956,
+      "accuracy": 0.9896
+    },
+    {
+      "bin_low": 0.933,
+      "bin_high": 1.0,
+      "count": 169,
+      "avg_confidence": 0.9626,
+      "accuracy": 0.9822
+    }
+  ],
+  "reliability_after": [
+    {
+      "bin_low": 0.0,
+      "bin_high": 0.067,
+      "count": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin_low": 0.067,
+      "bin_high": 0.133,
+      "count": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "bin_low": 0.133,
+      "bin_high": 0.2,
+      "count": 1,
+      "avg_confidence": 0.1875,
+      "accuracy": 0.0
+    },
+    {
+      "bin_low": 0.2,
+      "bin_high": 0.267,
+      "count": 99,
+      "avg_confidence": 0.2443,
+      "accuracy": 0.2121
+    },
+    {
+      "bin_low": 0.267,
+      "bin_high": 0.333,
+      "count": 356,
+      "avg_confidence": 0.3044,
+      "accuracy": 0.3146
+    },
+    {
+      "bin_low": 0.333,
+      "bin_high": 0.4,
+      "count": 614,
+      "avg_confidence": 0.3687,
+      "accuracy": 0.3941
+    },
+    {
+      "bin_low": 0.4,
+      "bin_high": 0.467,
+      "count": 825,
+      "avg_confidence": 0.435,
+      "accuracy": 0.4533
+    },
+    {
+      "bin_low": 0.467,
+      "bin_high": 0.533,
+      "count": 996,
+      "avg_confidence": 0.5002,
+      "accuracy": 0.5291
+    },
+    {
+      "bin_low": 0.533,
+      "bin_high": 0.6,
+      "count": 1051,
+      "avg_confidence": 0.5662,
+      "accuracy": 0.5737
+    },
+    {
+      "bin_low": 0.6,
+      "bin_high": 0.667,
+      "count": 1009,
+      "avg_confidence": 0.6337,
+      "accuracy": 0.6373
+    },
+    {
+      "bin_low": 0.667,
+      "bin_high": 0.733,
+      "count": 1141,
+      "avg_confidence": 0.7,
+      "accuracy": 0.7432
+    },
+    {
+      "bin_low": 0.733,
+      "bin_high": 0.8,
+      "count": 1306,
+      "avg_confidence": 0.7677,
+      "accuracy": 0.7871
+    },
+    {
+      "bin_low": 0.8,
+      "bin_high": 0.867,
+      "count": 1569,
+      "avg_confidence": 0.8347,
+      "accuracy": 0.8477
+    },
+    {
+      "bin_low": 0.867,
+      "bin_high": 0.933,
+      "count": 2270,
+      "avg_confidence": 0.9021,
+      "accuracy": 0.9048
+    },
+    {
+      "bin_low": 0.933,
+      "bin_high": 1.0,
+      "count": 4568,
+      "avg_confidence": 0.9717,
+      "accuracy": 0.9604
+    }
+  ],
+  "method": "temperature scaling, grid-searched over T in [0.5, 5.0] to minimize expected calibration error on the shared validation split; argmax (and therefore accuracy/macro-F1) is unchanged"
+}

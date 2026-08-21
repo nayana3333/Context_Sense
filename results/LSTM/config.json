@@ -1,0 +1,22 @@
+{
+  "version": "lstm-v2",
+  "vocab_size": 10002,
+  "embed_dim": 128,
+  "hidden_dim": 128,
+  "output_dim": 7,
+  "max_length": 256,
+  "labels": [
+    "Anxiety",
+    "Bipolar",
+    "Depression",
+    "Normal",
+    "Personality disorder",
+    "Stress",
+    "Suicidal"
+  ],
+  "metrics": {
+    "accuracy": 0.7548244226510598,
+    "macro_f1": 0.7057127393969734
+  },
+  "seed": 42
+}

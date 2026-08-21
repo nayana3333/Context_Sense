@@ -1,0 +1,20 @@
+services:
+  contextsense:
+    build: .
+    image: contextsense:local
+    ports:
+      - "5001:5000"
+    environment:
+      LOG_LEVEL: INFO
+      RATE_LIMIT_PER_MINUTE: 60
+      # Set CONTEXTSENSE_API_KEY in production and send it as X-API-Key.
+    volumes:
+      - contextsense-data:/app/instance
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+volumes:
+  contextsense-data:

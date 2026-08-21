@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: ContextSense — Responsible Mental-Health NLP Intelligence API
+  version: 3.0.0
+  description: Uncertainty-aware educational NLP copilot; not a diagnostic or medical service.
+servers:
+  - url: http://127.0.0.1:5001/api/v1
+paths:
+  /health:
+    get:
+      summary: Read service and model health
+      responses:
+        "200": {description: Health response}
+  /models:
+    get:
+      summary: Read model registry metadata
+      responses:
+        "200": {description: Model registry}
+  /metrics:
+    get:
+      summary: Read historical validation benchmarks
+      responses:
+        "200": {description: Benchmark list}
+  /evaluation:
+    get:
+      summary: Read complete saved evaluation evidence
+      responses:
+        "200": {description: Overall metrics, per-class reports, confidence intervals, class balance, error hotspots, confusion matrices, agreement, and provenance}
+  /monitoring:
+    get:
+      summary: Read privacy-safe in-process telemetry
+      responses:
+        "200": {description: Operational metrics}
+  /conversations:
+    post:
+      summary: Create a short-lived, derived-only conversation
+      responses:
+        "201": {description: Conversation identifier and expiry}
+  /conversations/{session_id}:
+    parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema: {type: string}
+    get:
+      summary: Read derived conversation context (never raw text)
+      responses:
+        "200": {description: Derived context summary}
+        "404": {description: Missing or expired conversation}
+    delete:
+      summary: Delete conversation context
+      responses:
+        "204": {description: Conversation deleted}
+  /feedback:
+    post:
+      summary: Store a structured, text-free rating
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, helpful]
+              properties:
+                request_id: {type: string}
+                helpful: {type: boolean}
+                corrected_label: {$ref: "#/components/schemas/Label"}
+                reason_code: {type: string, enum: [wrong_label, unclear_explanation, unsafe_response, other]}
+      responses:
+        "201": {description: Feedback accepted}
+  /predict:
+    post:
+      summary: Analyze and classify one statement with uncertainty and abstention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PredictionRequest"}
+      responses:
+        "200": {description: Structured understanding, prediction provenance, uncertainty, and safety metadata}
+        "404": {description: Unknown model}
+        "422": {description: Invalid request}
+        "503": {description: Model artifact or runtime unavailable}
+  /predict/batch:
+    post:
+      summary: Classify up to 32 statements with aggregate batch statistics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statements]
+              properties:
+                statements:
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  items: {type: string, minLength: 1, maxLength: 5000}
+                model: {type: string, enum: [contextsense, svm, lstm, bert], default: contextsense}
+      responses:
+        "200": {description: Predictions, label distribution, average score and latency, abstentions, and safety-flag count}
+        "422": {description: Invalid request}
+  /compare:
+    post:
+      summary: Compare SVM, LSTM, and BERT on one statement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement]
+              properties:
+                statement: {type: string, minLength: 1, maxLength: 5000}
+      responses:
+        "200": {description: Side-by-side model outputs, score gaps, latency, and agreement}
+        "422": {description: Invalid request}
+        "503": {description: No comparison model is available}
+components:
+  schemas:
+    Label:
+      type: string
+      enum: [Anxiety, Bipolar, Depression, Normal, Personality disorder, Stress, Suicidal]
+    PredictionRequest:
+      type: object
+      required: [statement]
+      properties:
+        statement: {type: string, minLength: 1, maxLength: 5000}
+        model: {type: string, enum: [contextsense, svm, lstm, bert], default: contextsense}
+        session_id: {type: string, description: Optional ID from POST /conversations}
+        use_assistant: {type: boolean, default: false, description: Explicitly opt in to sending the statement to OpenRouter}

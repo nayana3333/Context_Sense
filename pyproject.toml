@@ -1,0 +1,26 @@
+[project]
+name = "contextsense-classifier"
+version = "3.0.0"
+description = "Reproducible comparison of SVM, LSTM, and BERT for seven-class text classification"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+authors = [{ name = "Nayana" }]
+
+[project.urls]
+Repository = "https://github.com/nayana3333/Context_Sense"
+Issues = "https://github.com/nayana3333/Context_Sense/issues"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --disable-warnings"
+pythonpath = ["."]
+markers = ["slow: loads neural model artifacts"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+exclude = [".venv", "results", "preds", "knime_workflows"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501"]

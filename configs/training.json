@@ -1,0 +1,12 @@
+{
+  "random_seed": 42,
+  "validation_fraction": 0.3,
+  "max_features": 10000,
+  "max_sequence_length": 128,
+  "labels": ["Anxiety", "Bipolar", "Depression", "Normal", "Personality disorder", "Stress", "Suicidal"],
+  "experiment_tracking": {
+    "provider": "MLflow",
+    "tracking_uri": "./mlruns",
+    "enabled_when_installed": true
+  }
+}

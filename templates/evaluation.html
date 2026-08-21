@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Validation metrics and error analysis for ContextSense." />
+    <title>ContextSense — Evaluation</title>
+    <link rel="stylesheet" href="/static/style.css?v=peach-2" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="wordmark" href="/" aria-label="ContextSense home">ContextSense</a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/">Workspace</a><a href="/evaluation" aria-current="page">Evaluation</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="lab-head">
+        <p class="overline">Validation results</p>
+        <h1>Compare SVM, LSTM,<br />and BERT.</h1>
+        <p class="intro-text">Results from a fixed 70/30 validation split (seed 42) for SVM, LSTM, and BERT. Split size can differ slightly by model when one has been retrained on a corrected dataset more recently than another.</p>
+        <dl class="lab-facts" aria-label="Evaluation facts">
+          <div><dt>Validation samples</dt><dd id="labSamples">—</dd></div>
+          <div><dt>Split</dt><dd>70 / 30</dd></div>
+          <div><dt>Random seed</dt><dd>42</dd></div>
+          <div><dt>Models</dt><dd>3</dd></div>
+        </dl>
+      </section>
+
+      <div class="message error" id="evaluationError" hidden></div>
+
+      <section class="lab-section" aria-labelledby="comparisonTitle">
+        <header class="lab-section-head"><div><p class="overline">Overall results</p><h2 id="comparisonTitle">Model comparison</h2></div></header>
+        <div class="table-scroll"><table class="evaluation-table" id="comparisonTable"></table></div>
+        <p class="table-note">Higher values are better. Macro-F1 weights every category equally and is the primary metric for this imbalanced dataset.</p>
+      </section>
+
+      <section class="lab-section audit-section" aria-labelledby="auditTitle">
+        <header class="lab-section-head"><div><p class="overline">Error analysis</p><h2 id="auditTitle">Confidence intervals and common errors</h2></div><p class="audit-intro">Accuracy ranges, class distribution, precision-recall gaps, and the most frequent errors.</p></header>
+        <h3 class="lab-subheading">Model reliability</h3>
+        <div class="table-scroll"><table class="evaluation-table" id="auditTable"></table></div>
+        <p class="table-note" id="auditMethod"></p>
+
+        <div class="audit-columns">
+          <section><div class="audit-subhead"><h3>Class distribution</h3><span id="imbalanceSummary"></span></div><div class="distribution-bars" id="classDistribution"></div></section>
+          <section><div class="audit-subhead"><h3>Most frequent errors</h3><span>Top three per model</span></div><div class="error-groups" id="errorGroups"></div></section>
+        </div>
+
+        <div class="audit-guidance">
+          <section><h3>Model selection</h3><div class="recommendation-list" id="modelRecommendations"></div></section>
+          <aside><h3>Limitations</h3><ul id="auditLimitations"></ul></aside>
+        </div>
+      </section>
+
+      <section class="lab-section" aria-labelledby="agreementTitle">
+        <header class="lab-section-head"><div><p class="overline">Model agreement</p><h2 id="agreementTitle">Agreement on validation samples</h2></div></header>
+        <div class="agreement-grid" id="agreementGrid"></div>
+        <p class="table-note" id="agreementNote"></p>
+      </section>
+
+      <section class="lab-section" id="calibrationSection" aria-labelledby="calibrationTitle" hidden>
+        <header class="lab-section-head"><div><p class="overline">Confidence calibration</p><h2 id="calibrationTitle">Temperature scaling</h2></div></header>
+        <div class="table-scroll"><table class="evaluation-table" id="calibrationTable"></table></div>
+        <p class="table-note" id="calibrationMethod"></p>
+        <h3 class="lab-subheading">Reliability diagram — <span id="reliabilityModelLabel"></span></h3>
+        <p class="table-note">Each row is a confidence bucket over the validation split. A well-calibrated model has accuracy close to average confidence in every row.</p>
+        <div class="table-scroll"><table class="evaluation-table" id="reliabilityTable"></table></div>
+      </section>
+
+      <section class="lab-section" aria-labelledby="detailTitle">
+        <header class="lab-section-head lab-controls">
+          <div><p class="overline">Class metrics</p><h2 id="detailTitle">Per-class evaluation</h2></div>
+          <div class="lab-actions">
+            <label for="evaluationModel">Model</label>
+            <select id="evaluationModel"><option value="BERT">BERT</option><option value="SVM">SVM</option><option value="LSTM">LSTM</option></select>
+            <a class="text-link" href="/api/v1/evaluation" download="contextsense-evaluation.json">Download JSON</a>
+          </div>
+        </header>
+
+        <div class="insight-grid" id="insightGrid"></div>
+
+        <h3 class="lab-subheading">Precision, recall, and F1</h3>
+        <div class="table-scroll"><table class="evaluation-table" id="classTable"></table></div>
+
+        <div class="matrix-heading">
+          <div><h3>Confusion matrix</h3><p>Rows are actual labels; columns are predicted labels.</p></div>
+          <span>Darker cells contain more samples</span>
+        </div>
+        <div class="table-scroll"><table class="matrix-table" id="confusionMatrix"></table></div>
+      </section>
+
+    </main>
+
+    <footer class="site-footer"><span>ContextSense</span><div><a href="/">Workspace</a></div></footer>
+    <script src="/static/evaluation.js?v=ui-3" defer></script>
+  </body>
+</html>
