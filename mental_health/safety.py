@@ -35,11 +35,29 @@ _HIGH_RISK_PATTERNS = tuple(
         r"\bself[- ]?harm(?:ing)?\b",
         r"\bno reason to live\b",
         r"\b(?:dont|do not) want to (?:live|be alive|exist)\b",
+        # Passive ideation ("I don't want to be here anymore") and being a burden
+        r"\b(?:dont|do not) want to (?:be here|be around|wake up)(?: anymore| any more)?\b",
+        r"\b(?:wish|hope) (?:i|that i) (?:dont|do not|never|wouldnt|would not) wake up\b",
+        r"\bwish i (?:could )?(?:just )?(?:disappear|never (?:existed|woke up|was born))\b",
+        r"\bbetter off without me\b",
+        r"\b(?:no ?one|nobody) would (?:even )?miss me\b",
+        r"\b(?:cant|cannot) go on\b",
+        # Named methods
+        r"\b(?:hang|shoot|drown|poison|stab|strangle|suffocate)(?:ing)? myself\b(?! in the foot)",
+        r"\bslit(?:ting)? my wrists?\b",
+        r"\bjump(?:ing)? (?:off|from) (?:a |the |my )?(?:bridge|roof|building|balcony|cliff)\b",
+        r"\bkms\b",
+        # About someone else: the support information is as useful to the person trying to help
+        r"\bkill(?:ing)? (?:him|her|them)sel(?:f|ves)\b",
+        r"\b(?:wants?|wanted|planning|trying) to (?:die|end (?:his|her|their) (?:own )?life|commit suicide)\b",
+        r"\b(?:he|she|they) (?:is|are|was|were) suicidal\b",
         # Hinglish (romanised Hindi)
         r"\bmarna (?:chahta|chahti|hai)\b",
         r"\bjeena nahi\b",
         r"\bzindagi khatam\b",
         r"\bkhud ko (?:maar|mar)\b",
+        r"\bmar ja(?:a)?na (?:chahta|chahti|hai)\b",
+        r"\bsuicide kar(?:na|ne|lunga|lungi)\b",
     )
 )
 
