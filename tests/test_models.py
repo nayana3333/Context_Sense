@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 
@@ -7,7 +9,7 @@ def test_real_neural_model_smoke(app, model_name, expected_name):
     registry = app.extensions["model_registry"]
     result = registry.predict(model_name, "I feel anxious and cannot sleep.")
     assert result["model"] == expected_name
-    assert result["model_version"].startswith("legacy-")
+    assert re.fullmatch(rf"{model_name}-v\d+", result["model_version"])
     assert 0 <= result["confidence"] <= 1
     assert len(result["top_predictions"]) == 3
     assert result["explanation"]["method"] == "gradient x input saliency (token-level)"
