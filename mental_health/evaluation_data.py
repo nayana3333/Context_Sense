@@ -36,9 +36,24 @@ def _load_calibration(reports: Path) -> dict | None:
         return None
     return {
         "models": models,
-        "method": "Temperature scaling grid-searched to minimize expected calibration error (ECE) on a held-out "
-        "validation split; argmax -- and therefore accuracy and macro-F1 -- is unaffected by this transform.",
+        "method": "One temperature per model, grid-searched to minimize expected calibration error (ECE) on half of "
+        "the validation rows and reported on the other, untouched half. Argmax -- and therefore accuracy and "
+        "macro-F1 -- is unaffected by this transform.",
     }
+
+
+def _load_agreement(reports: Path) -> dict:
+    """Agreement on rows held out by every model, computed offline by evaluate.py."""
+    path = reports / "agreement.json"
+    if not path.exists():
+        return {"available": False, "reason": "Run `python evaluate.py` to generate agreement.json."}
+    agreement = json.loads(path.read_text(encoding="utf-8"))
+    if agreement.get("available"):
+        agreement["interpretation"] = (
+            "Share of rows on which the models predict the identical label, measured only on rows that are in "
+            "every model's validation set."
+        )
+    return agreement
 
 
 @lru_cache(maxsize=4)
@@ -77,12 +92,11 @@ def load_evaluation_data(base_dir: str) -> dict:
         predictions[model_key] = [int(row["predicted_label"]) for row in prediction_rows]
         details[model_key] = {"per_class": per_class, "confusion_matrix": matrix}
 
-    # Each model's sample count is its own -- models retrained on a newer,
-    # cleaner split (e.g. after fixing a bug) legitimately have a different
-    # validation size than a model still on its original split. Cross-model
-    # agreement below is only meaningful when the splits actually match.
+    # Each model's sample count is its own: the shipped BERT weights were validated on a different
+    # (unstratified, all-rows) split than SVM and LSTM. Per-model metrics are valid on each model's own
+    # split; cross-model comparison uses only the rows all three held out (see _load_agreement).
     sample_counts = {model_key: len(values) for model_key, values in predictions.items()}
-    aligned = len(set(sample_counts.values())) == 1
+    splits = {entry["model"]: entry.get("split", {}) for entry in summary["models"]}
 
     model_statistics = {}
     for model_key, model_detail in details.items():
@@ -100,6 +114,7 @@ def load_evaluation_data(base_dir: str) -> dict:
                         {"actual": row["actual"], "predicted": LABELS[column_index], "count": count}
                     )
         model_statistics[model_key] = {
+            "split": splits.get(model_key, {}).get("description"),
             "samples": sample_count,
             "correct": correct,
             "errors": errors,
@@ -116,34 +131,15 @@ def load_evaluation_data(base_dir: str) -> dict:
             "top_error_pairs": sorted(error_pairs, key=lambda item: item["count"], reverse=True)[:3],
         }
 
-    if aligned:
-        svm, lstm, bert = predictions["SVM"], predictions["LSTM"], predictions["BERT"]
-        unanimous = sum(a == b == c for a, b, c in zip(svm, lstm, bert, strict=True))
-        agreement = {
-            "available": True,
-            "samples": sample_counts["SVM"],
-            "all_three": round(unanimous / sample_counts["SVM"], 4),
-            "svm_lstm": round(sum(a == b for a, b in zip(svm, lstm, strict=True)) / sample_counts["SVM"], 4),
-            "svm_bert": round(sum(a == b for a, b in zip(svm, bert, strict=True)) / sample_counts["SVM"], 4),
-            "lstm_bert": round(sum(a == b for a, b in zip(lstm, bert, strict=True)) / sample_counts["SVM"], 4),
-            "interpretation": "Agreement measures identical predicted labels on the same saved validation rows.",
-        }
-    else:
-        agreement = {
-            "available": False,
-            "samples": sample_counts,
-            "interpretation": "Not computable right now: models were validated on different-sized splits "
-            "(e.g. one model was retrained on a corrected dataset while another is pending retraining). "
-            "Each model's own accuracy and error analysis below is still independently valid.",
-        }
+    agreement = _load_agreement(reports)
 
     class_distribution = [
         {
             "label": row["label"],
             "count": row["support"],
-            "share": round(row["support"] / sample_counts["BERT"], 4),
+            "share": round(row["support"] / sample_counts["SVM"], 4),
         }
-        for row in details["BERT"]["per_class"]
+        for row in details["SVM"]["per_class"]
     ]
     largest_class = max(class_distribution, key=lambda row: row["count"])
     smallest_class = min(class_distribution, key=lambda row: row["count"])
@@ -153,7 +149,8 @@ def load_evaluation_data(base_dir: str) -> dict:
         "details": details,
         "agreement": agreement,
         "audit": {
-            "method": "Accuracy intervals use the 95% Wilson score method on the shared validation split.",
+            "method": "Accuracy intervals use the 95% Wilson score method on each model's own validation split. "
+            "Class distribution is the stratified split used by SVM and LSTM, which mirrors the full dataset.",
             "model_statistics": model_statistics,
             "class_distribution": class_distribution,
             "imbalance": {
@@ -168,6 +165,10 @@ def load_evaluation_data(base_dir: str) -> dict:
             ],
             "limitations": [
                 "Results come from one fixed 70/30 split and do not prove performance on new populations.",
+                "BERT was validated on an older, unstratified split; cross-model figures use only rows in all three validation sets.",
+                "The shipped BERT weights come from an earlier training run whose log reported 0.8360 accuracy; "
+                "re-scoring those exact weights gives 0.8228, which is the figure reported here. Retrain with "
+                "bert.py (shared split, recorded row ids) to make the BERT split fully verifiable.",
                 "No demographic attributes are available, so demographic fairness cannot be measured responsibly.",
                 "Model scores are not calibrated probabilities and the labels are not clinical diagnoses.",
             ],
