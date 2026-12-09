@@ -7,6 +7,10 @@ diagnose conditions or silently replace trained model predictions.
 from __future__ import annotations
 
 import re
+import unicodedata
+from collections import Counter
+
+from .text import POLARITY_NEGATORS, find_cue, is_negated, normalize_unicode
 
 HINGLISH_NORMALIZATIONS = {
     "mujhe": "i feel",
@@ -33,10 +37,15 @@ HINGLISH_NORMALIZATIONS = {
     "jeena": "live",
 }
 
+# English words that are also used in Hinglish. They are only rewritten (and only count as
+# evidence of Hinglish) when an unambiguous Hinglish marker is present, so plain English such as
+# "I have a lot of tension at work" is not mislabelled as Hindi-English.
+AMBIGUOUS_HINGLISH = frozenset({"tension"})
+
 THEME_CUES = {
     "anxiety": ("anxious", "anxiety", "panic", "worry", "worried", "fear", "nervous", "ghabrahat"),
-    "low_mood": ("sad", "depressed", "hopeless", "worthless", "miserable", "empty", "crying", "udaas"),
-    "stress": ("stress", "stressed", "overwhelmed", "pressure", "burnout", "deadline", "tension"),
+    "low_mood": ("sad", "depressed", "depression", "hopeless", "worthless", "miserable", "empty", "crying", "udaas"),
+    "stress": ("stress", "stressed", "overwhelm", "overwhelmed", "pressure", "burnout", "deadline", "tension"),
     "sleep": ("sleep", "insomnia", "awake", "nightmare", "neend"),
     "attention": ("focus", "concentrate", "distracted", "attention"),
     "social": ("lonely", "alone", "isolated", "relationship", "friend", "family"),
@@ -79,8 +88,12 @@ def _normalized(text: str) -> str:
 def normalize_hinglish(text: str) -> tuple[str, list[dict]]:
     """Return a conservative English-normalized view without altering raw input."""
     normalized = _normalized(text)
+    words = set(normalized.split())
+    has_marker = any(word in words for word in HINGLISH_NORMALIZATIONS if word not in AMBIGUOUS_HINGLISH)
     replacements = []
     for source, target in HINGLISH_NORMALIZATIONS.items():
+        if source in AMBIGUOUS_HINGLISH and not has_marker:
+            continue
         pattern = rf"\b{re.escape(source)}\b"
         if re.search(pattern, normalized):
             normalized = re.sub(pattern, target, normalized)
@@ -89,25 +102,95 @@ def normalize_hinglish(text: str) -> tuple[str, list[dict]]:
     return normalized, replacements
 
 
+# First word of the Unicode character name -> (language code, display name).
+_SCRIPT_LANGUAGES = {
+    "DEVANAGARI": ("hi", "Hindi"),
+    "ARABIC": ("ar", "Arabic"),
+    "CYRILLIC": ("ru", "Cyrillic-script text"),
+    "CJK": ("zh", "Chinese/Japanese"),
+    "HIRAGANA": ("ja", "Japanese"),
+    "KATAKANA": ("ja", "Japanese"),
+    "HANGUL": ("ko", "Korean"),
+    "TAMIL": ("ta", "Tamil"),
+    "TELUGU": ("te", "Telugu"),
+    "BENGALI": ("bn", "Bengali"),
+    "KANNADA": ("kn", "Kannada"),
+    "GREEK": ("el", "Greek"),
+    "HEBREW": ("he", "Hebrew"),
+    "THAI": ("th", "Thai"),
+}
+_NON_LATIN_THRESHOLD = 0.2
+
+
+def _dominant_non_latin_script(text: str) -> tuple[str, float] | None:
+    """Return (script, share of letters) for the most common non-Latin script, if any."""
+    scripts: Counter[str] = Counter()
+    letters = 0
+    for character in text:
+        if not character.isalpha():
+            continue
+        letters += 1
+        try:
+            script = unicodedata.name(character).split()[0]
+        except ValueError:
+            continue
+        if script != "LATIN":
+            scripts[script] += 1
+    if not letters or not scripts:
+        return None
+    script, count = scripts.most_common(1)[0]
+    return script, count / letters
+
+
 def _language(text: str, replacements: list[dict]) -> dict:
-    devanagari = len(re.findall(r"[\u0900-\u097f]", text))
-    letters = max(len(re.findall(r"[^\W\d_]", text, flags=re.UNICODE)), 1)
-    if devanagari / letters >= 0.2:
-        return {"code": "hi", "name": "Hindi", "confidence": 0.95, "supported": False}
+    dominant = _dominant_non_latin_script(text)
+    if dominant and dominant[1] >= _NON_LATIN_THRESHOLD:
+        script, _share = dominant
+        code, name = _SCRIPT_LANGUAGES.get(script, (script.lower(), f"{script.title()} script"))
+        return {"code": code, "name": name, "confidence": 0.95, "supported": False}
     if replacements:
         confidence = min(0.95, 0.65 + len(replacements) * 0.06)
         return {"code": "hi-Latn", "name": "Hinglish", "confidence": round(confidence, 2), "supported": True}
     return {"code": "en", "name": "English", "confidence": 0.8, "supported": True}
 
 
+# Verbs and nouns inflect ("worry" -> "worrying"). Adjectives of well-being do not carry the same
+# signal: "fine" must not match "fined" and "content" must not match "contents".
+_INFLECTING_CUES = frozenset(
+    cue for theme, cues in THEME_CUES.items() if theme != "positive_wellbeing" for cue in cues
+)
+
+
+def _has_cue(tokens: list[str], cue: str) -> bool:
+    return find_cue(tokens, cue, inflect=cue in _INFLECTING_CUES) is not None
+
+
 def _theme_matches(text: str) -> list[dict]:
-    padded = f" {text} "
+    tokens = text.split()
     matches = []
     for theme, cues in THEME_CUES.items():
-        found = sorted({cue for cue in cues if f" {cue} " in padded or (" " not in cue and cue in text.split())})
+        found = sorted({cue for cue in cues if _has_cue(tokens, cue)})
         if found:
             matches.append({"theme": theme, "evidence": found, "strength": round(min(1.0, 0.55 + 0.15 * len(found)), 2)})
     return sorted(matches, key=lambda item: item["strength"], reverse=True)
+
+
+_NEGATABLE_CUES = tuple(
+    sorted({cue for cues in THEME_CUES.values() for cue in cues if cue not in THEME_CUES["self_harm"]})
+)
+
+
+def _negation(text: str) -> dict:
+    """Detect negated feeling words ("not happy", "never felt calm").
+
+    Bag-of-words, LSTM and even fine-tuned BERT classifiers routinely mis-handle negation, so the
+    system does not try to resolve it. It reports it, and the uncertainty layer lowers confidence.
+    """
+    tokens = text.replace("'", "").split()
+    negated = [
+        cue for cue in _NEGATABLE_CUES if (position := find_cue(tokens, cue, inflect=cue in _INFLECTING_CUES)) is not None and is_negated(tokens, position, POLARITY_NEGATORS)
+    ]
+    return {"detected": bool(negated), "cues": sorted(negated)}
 
 
 def _intent(text: str) -> str:
@@ -125,10 +208,13 @@ def _quality(text: str, normalized: str, themes: list[dict], language: dict) -> 
     alpha_tokens = [token for token in tokens if any(character.isalpha() for character in token)]
     unique_ratio = len(set(alpha_tokens)) / max(len(alpha_tokens), 1)
     gibberish = bool(alpha_tokens) and unique_ratio < 0.2 and len(alpha_tokens) >= 8
-    too_short = len(alpha_tokens) < 3
+    padded = f" {normalized} "
+    domain_hits = sum(1 for term in _DOMAIN_TERMS if _has_cue(tokens, term))
+    # Fewer than three words is never enough. Four words or fewer with no recognisable feeling or
+    # experience ("oh my gosh") is not enough either: the models would be guessing.
+    too_short = len(alpha_tokens) < 3 or (len(alpha_tokens) <= 4 and not themes and domain_hits == 0)
     unsupported_language = not language["supported"]
-    explicit_non_domain = any(cue in normalized for cue in _NON_DOMAIN_CUES)
-    domain_hits = sum(1 for term in _DOMAIN_TERMS if term in normalized)
+    explicit_non_domain = any(f" {cue} " in padded for cue in _NON_DOMAIN_CUES)
     out_of_domain = explicit_non_domain or (len(alpha_tokens) >= 4 and not themes and domain_hits == 0)
 
     reasons = []
@@ -178,6 +264,7 @@ def _clarification(quality: dict, themes: list[dict]) -> dict:
 
 
 def analyze_text(text: str) -> dict:
+    text = normalize_unicode(text)
     normalized, replacements = normalize_hinglish(text)
     language = _language(text, replacements)
     themes = _theme_matches(normalized)
@@ -187,6 +274,7 @@ def analyze_text(text: str) -> dict:
         "language": language,
         "intent": _intent(normalized),
         "themes": themes,
+        "negation": _negation(normalized),
         "normalization": {
             "applied": bool(replacements),
             "normalized_text": normalized if replacements else None,
@@ -210,6 +298,8 @@ def model_uncertainty(result: dict, understanding: dict) -> dict:
         agreement = sum(item["label"] == winning for item in constituents) / len(constituents)
 
     reasons = list(understanding["input_quality"]["reasons"])
+    if understanding.get("negation", {}).get("detected"):
+        reasons.append("negated_expression")
     if top < 0.45:
         reasons.append("low_model_score")
     if margin < 0.1:
