@@ -1,90 +1,108 @@
-# Deploying a live demo
+# Deploying to Render
 
-A working link matters more than the code itself when a recruiter is skimming
-your resume for 5 seconds. This guide gets ContextSense live, for free, using
-Hugging Face Spaces — chosen over Render/Railway because:
+ContextSense is a single stateless web service (Flask + Waitress) that loads its model files from the
+repository at start-up. There is no database to provision. `render.yaml` in the repo root describes the
+service as a Render Blueprint, so the whole setup is one "New → Blueprint" click once you decide to deploy.
 
-- It supports the existing `Dockerfile` as-is (Docker SDK Spaces run your
-  container directly).
-- Its free CPU tier gives 16 GB RAM, comfortably above the ~2 GB this app
-  needs to hold BERT + PyTorch in memory (Render/Railway free tiers cap at
-  512 MB, which is not enough).
-- It has native Git LFS support, so the 418 MB `model.safetensors` file
-  transfers cleanly — no separate artifact storage needed.
+> Nothing here has been deployed yet. This guide is the checklist for when you do.
 
-## 1. Create the Space
+## 1. Pick a plan (memory decides)
 
-1. Go to huggingface.co → New Space.
-2. Pick a name (e.g. `contextsense`), select **Docker** as the SDK, and
-   choose **CPU basic · Free**.
-3. Set visibility to Public (a private demo is invisible to recruiters).
-4. Hugging Face creates an empty repo with a starter `README.md` containing
-   a YAML metadata block — you need that block, so don't delete it.
+Peak memory measured on CPU, one process, after one real prediction per enabled model:
 
-## 2. Merge the metadata block into this project's README
+| `ENABLED_MODELS`   | Peak RSS  | Render plan that fits                       |
+|--------------------|-----------|---------------------------------------------|
+| `svm`              | ~0.16 GB  | Free or Starter (512 MB)                    |
+| `svm,lstm`         | ~0.63 GB  | Standard (2 GB) – PyTorch alone is ~0.4 GB  |
+| `svm,lstm,bert`    | ~1.15 GB  | Standard (2 GB)                             |
 
-Open the Space's `README.md` and copy the top frontmatter block it generated
-(it looks like the block below). Prepend it to this repository's `README.md`
-before pushing — GitHub ignores the extra YAML block visually only if it's
-literally the very first thing in the file with no blank line before it;
-it will show as a small metadata table there, which is expected and normal
-for Spaces-linked repos.
+`render.yaml` defaults to the full ensemble on **Standard (about $25/month)**. For a cheaper demo, change
+`plan: starter`, set `ENABLED_MODELS=svm` and `PRELOAD_MODELS=svm`. The app handles this cleanly: the UI
+marks the other models "benchmark only", the ensemble runs as SVM plus its short-text guardrails, and a
+request for a disabled model returns `503` with an explanatory message.
 
-```yaml
----
-title: ContextSense
-emoji: 🧠
-colorFrom: blue
-colorTo: purple
-sdk: docker
-app_port: 5000
-pinned: false
----
-```
+Free-tier services spin down after 15 minutes idle and cold-start on the next visit. Paid plans do not.
+Check Render's pricing page before you commit; plan names and prices change.
 
-`app_port: 5000` matches the Dockerfile's default (`PORT` env var now
-defaults to 5000 and is respected by both `CMD` and `HEALTHCHECK`).
-
-## 3. Push this repo to the Space
-
-Hugging Face Spaces are git remotes. From your local clone:
+## 2. Before you push
 
 ```bash
-git remote add space https://huggingface.co/spaces/<your-username>/contextsense
-git lfs install
-git push space main
+git lfs ls-files          # results/BERT/model.safetensors and results/LSTM/lstm_model.pt must be listed
+pytest                    # full suite
+ruff check .
+docker build -t contextsense .   # optional: proves the image builds from a clean checkout
 ```
 
-You'll be prompted for Hugging Face credentials — use a Hugging Face access
-token (Settings → Access Tokens) as the password, not your account password.
+**Git LFS bandwidth.** The BERT weights (~438 MB) live in Git LFS, and Render downloads them on every
+build. GitHub's free LFS allowance is 1 GiB of download bandwidth per month on older accounts and 10 GiB on
+newer ones (see Settings → Billing → Git LFS Data). On a 1 GiB account that is only two builds a month, and
+once it is exceeded without a payment method the pulls fail. That is why `autoDeploy` is `false` in
+`render.yaml`: deploy deliberately, not on every push. If you outgrow this, move the weights to a model
+host (for example the Hugging Face Hub) and download them at build time.
 
-## 4. Wait for the build
+## 3. Deploy
 
-The Space UI shows build logs. First build takes several minutes (installing
-CPU-only PyTorch + transformers, same as the existing Dockerfile). Once it
-says "Running", your demo is live at:
+1. Push the repository to GitHub (with LFS objects).
+2. Render dashboard → **New → Blueprint** → select the repository. Render reads `render.yaml`.
+3. When prompted, leave `PUBLIC_BASE_URL` empty for now. `MONITORING_API_KEY` is generated for you.
+4. Wait for the build (several minutes: CPU PyTorch and transformers install, then the model load).
+5. Copy the service URL, set `PUBLIC_BASE_URL` to it in **Environment**, and let the service restart.
 
+The Python version comes from `.python-version` (3.12). The pinned `torch` and `transformers` need
+Python below 3.13, and Render's current default is newer than that, so do not delete the file.
+
+## 4. Verify
+
+```bash
+URL=https://<your-service>.onrender.com
+curl -s  $URL/healthz                                   # {"status":"ok"} once the app is serving
+curl -s  $URL/api/v1/health | python -m json.tool       # every enabled model: "loaded"
+curl -s  $URL/api/v1/predict -H 'Content-Type: application/json' \
+     -d '{"statement": "I have been feeling very anxious about my exams.", "model": "contextsense"}'
+curl -s  $URL/api/v1/monitoring -H "Authorization: Bearer <MONITORING_API_KEY>"
 ```
-https://huggingface.co/spaces/<your-username>/contextsense
+
+Then open the site and walk through the main workspace, Compare, Batch and Evaluation pages.
+
+## 5. Environment variables
+
+| Variable                | Default / Render value | Purpose |
+|-------------------------|------------------------|---------|
+| `PORT`                  | set by Render          | Port Waitress binds to. |
+| `ENABLED_MODELS`        | `svm,lstm,bert`        | Models this deployment may load. |
+| `PRELOAD_MODELS`        | `svm` (Render: all)    | Loaded at start-up; the rest load on first use. |
+| `TRUST_PROXY_HOPS`      | `0` (Render: `1`)      | Read the client IP from `X-Forwarded-For`. Without it every visitor shares one rate-limit bucket behind Render's proxy. |
+| `RATE_LIMIT_PER_MINUTE` | `60`                   | Per-client limit on `/api/*`. |
+| `MONITORING_API_KEY`    | generated              | Bearer token for `/api/v1/monitoring`. Unset means that endpoint is open. |
+| `CONTEXTSENSE_API_KEY`  | unset                  | If set, every `/api/*` call needs an `X-API-Key` header. **This also blocks the bundled web UI**, so leave it unset on a public demo. |
+| `OPENROUTER_API_KEY`    | unset                  | Optional LLM reply layer, opt-in per request. Set a spend limit on the key. |
+| `PUBLIC_BASE_URL`       | `http://127.0.0.1:5000`| Public origin used in provider attribution. |
+| `FEEDBACK_DB`           | `instance/feedback.sqlite3` | SQLite file for feedback ratings. |
+| `LOG_LEVEL`             | `INFO`                 | Log verbosity. |
+
+## 6. Things to know
+
+- **Feedback storage is ephemeral.** The SQLite file lives on the instance disk, which Render wipes on each
+  deploy and restart. For durable feedback attach a persistent disk and point `FEEDBACK_DB` at it, or move
+  the store to Postgres.
+- **Run one instance.** The rate limiter, conversation memory and telemetry are in-process. Scaling out
+  needs a shared store such as Redis first.
+- **No user text is persisted.** Telemetry and feedback hold labels, ratings and request IDs only.
+- **Cold start.** Preloading BERT adds tens of seconds to boot. Render keeps the previous version
+  serving until `/healthz` passes, so a deploy does not drop traffic.
+
+## 7. Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---------|----------------------|
+| `/api/v1/health` shows a model as unavailable with "Git LFS pointer" | LFS objects were not fetched. Confirm the files were pushed with LFS, check your LFS bandwidth quota, redeploy. |
+| Service restarts, log shows `Killed` or "Out of memory" | The plan is too small for `ENABLED_MODELS`. Use the table in section 1. |
+| Build fails resolving `torch==2.13.0` | Python version is wrong. Make sure `.python-version` is deployed and no `PYTHON_VERSION` variable overrides it. |
+| Every client gets `429` quickly | `TRUST_PROXY_HOPS` is `0` behind the proxy. Set it to `1`. |
+| UI shows "unauthorized" | `CONTEXTSENSE_API_KEY` is set. Remove it for a public demo. |
+
+## Running the same image locally
+
+```bash
+docker compose up --build      # http://localhost:5001
 ```
-
-## 5. Put the link everywhere
-
-- Pin it at the top of the GitHub README (`**Live demo:** <url>`).
-- Put it directly in your resume next to the project title — not just a
-  GitHub link. A clickable, working product is what gets a tier-3-college
-  resume a second look.
-- Mention it in your LinkedIn post announcing the project.
-
-## Notes and limits
-
-- Free Spaces sleep after a period of inactivity and cold-start on the next
-  visit (~30–60s to reload BERT). Mention this if you demo it live in an
-  interview — say it upfront rather than let it look broken.
-- `OPENROUTER_API_KEY` is optional; leave it unset on the public Space unless
-  you're comfortable with visitors triggering (rate-limited, opt-in) calls
-  against your own key/spend limit.
-- If you also want a Render/Railway deployment for redundancy, set a spending
-  limit and pick a tier with at least 2 GB RAM, or disable BERT via
-  `PRELOAD_MODELS=svm` and let BERT lazy-load only on `/api/v1/predict`
-  requests that ask for it (still needs enough RAM once loaded).

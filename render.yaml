@@ -1,0 +1,43 @@
+# Render Blueprint for ContextSense. Not deployed yet; read DEPLOYMENT.md first.
+#
+# Memory decides the plan. Measured peak RSS after one prediction per model (CPU, one process):
+#   ENABLED_MODELS=svm              ~0.16 GB  -> fits the 512 MB plans (free / starter)
+#   ENABLED_MODELS=svm,lstm         ~0.63 GB  -> needs the 2 GB "standard" plan (PyTorch alone is ~0.4 GB)
+#   ENABLED_MODELS=svm,lstm,bert    ~1.15 GB  -> needs the 2 GB "standard" plan
+# Default below is the full ensemble on "standard". For a cheaper demo use `plan: starter` with
+# `ENABLED_MODELS=svm` and `PRELOAD_MODELS=svm`; the UI marks the other models as benchmark-only.
+services:
+  - type: web
+    name: contextsense
+    runtime: python
+    plan: standard
+    autoDeploy: false
+    # Python version comes from .python-version (3.12); the torch / transformers pins need < 3.13.
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: waitress-serve --host=0.0.0.0 --port=$PORT --threads=4 wsgi:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: ENABLED_MODELS
+        value: svm,lstm,bert
+      # Load every enabled model at start-up so the first visitor does not wait for it.
+      - key: PRELOAD_MODELS
+        value: svm,lstm,bert
+      # One reverse proxy (Render's load balancer) sits in front of the app.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: HF_HUB_OFFLINE
+        value: "1"
+      - key: TRANSFORMERS_OFFLINE
+        value: "1"
+      - key: TOKENIZERS_PARALLELISM
+        value: "false"
+      # Protects /api/v1/monitoring (Authorization: Bearer <key>); Render generates and stores it.
+      - key: MONITORING_API_KEY
+        generateValue: true
+      # Set to the public https URL after the first deploy.
+      - key: PUBLIC_BASE_URL
+        sync: false
