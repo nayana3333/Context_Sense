@@ -2,10 +2,13 @@
   "model": "SVM",
   "temperature": 0.5,
   "samples": 15805,
+  "samples_fit": 7902,
+  "samples_reported": 7903,
   "accuracy_on_this_split": 0.7699,
-  "ece_before": 0.2395,
-  "ece_after": 0.0146,
-  "improvement": 0.2249,
+  "prediction_match_with_saved": 1.0,
+  "ece_before": 0.2461,
+  "ece_after": 0.0241,
+  "improvement": 0.222,
   "reliability_before": [
     {
       "bin_low": 0.0,
@@ -24,93 +27,93 @@
     {
       "bin_low": 0.133,
       "bin_high": 0.2,
-      "count": 65,
-      "avg_confidence": 0.1908,
-      "accuracy": 0.2154
+      "count": 37,
+      "avg_confidence": 0.1918,
+      "accuracy": 0.2432
     },
     {
       "bin_low": 0.2,
       "bin_high": 0.267,
-      "count": 835,
-      "avg_confidence": 0.2406,
-      "accuracy": 0.3413
+      "count": 431,
+      "avg_confidence": 0.2402,
+      "accuracy": 0.355
     },
     {
       "bin_low": 0.267,
       "bin_high": 0.333,
-      "count": 1593,
-      "avg_confidence": 0.3014,
-      "accuracy": 0.4884
+      "count": 763,
+      "avg_confidence": 0.3015,
+      "accuracy": 0.4993
     },
     {
       "bin_low": 0.333,
       "bin_high": 0.4,
-      "count": 1884,
+      "count": 935,
       "avg_confidence": 0.3675,
-      "accuracy": 0.6072
+      "accuracy": 0.6064
     },
     {
       "bin_low": 0.4,
       "bin_high": 0.467,
-      "count": 2029,
-      "avg_confidence": 0.4332,
-      "accuracy": 0.722
+      "count": 1027,
+      "avg_confidence": 0.4335,
+      "accuracy": 0.7352
     },
     {
       "bin_low": 0.467,
       "bin_high": 0.533,
-      "count": 1949,
-      "avg_confidence": 0.4997,
-      "accuracy": 0.8091
+      "count": 1007,
+      "avg_confidence": 0.5002,
+      "accuracy": 0.8292
     },
     {
       "bin_low": 0.533,
       "bin_high": 0.6,
-      "count": 1833,
-      "avg_confidence": 0.5664,
-      "accuracy": 0.8718
+      "count": 869,
+      "avg_confidence": 0.566,
+      "accuracy": 0.8826
     },
     {
       "bin_low": 0.6,
       "bin_high": 0.667,
-      "count": 1646,
-      "avg_confidence": 0.6328,
-      "accuracy": 0.9119
+      "count": 833,
+      "avg_confidence": 0.6335,
+      "accuracy": 0.9148
     },
     {
       "bin_low": 0.667,
       "bin_high": 0.733,
-      "count": 1602,
-      "avg_confidence": 0.7014,
-      "accuracy": 0.9463
+      "count": 820,
+      "avg_confidence": 0.7011,
+      "accuracy": 0.9439
     },
     {
       "bin_low": 0.733,
       "bin_high": 0.8,
-      "count": 1113,
-      "avg_confidence": 0.765,
-      "accuracy": 0.9524
+      "count": 579,
+      "avg_confidence": 0.7645,
+      "accuracy": 0.9447
     },
     {
       "bin_low": 0.8,
       "bin_high": 0.867,
-      "count": 702,
-      "avg_confidence": 0.8297,
-      "accuracy": 0.9744
+      "count": 337,
+      "avg_confidence": 0.8299,
+      "accuracy": 0.9644
     },
     {
       "bin_low": 0.867,
       "bin_high": 0.933,
-      "count": 385,
-      "avg_confidence": 0.8956,
-      "accuracy": 0.9896
+      "count": 183,
+      "avg_confidence": 0.8967,
+      "accuracy": 1.0
     },
     {
       "bin_low": 0.933,
       "bin_high": 1.0,
-      "count": 169,
-      "avg_confidence": 0.9626,
-      "accuracy": 0.9822
+      "count": 82,
+      "avg_confidence": 0.9618,
+      "accuracy": 0.9756
     }
   ],
   "reliability_after": [
@@ -138,87 +141,87 @@
     {
       "bin_low": 0.2,
       "bin_high": 0.267,
-      "count": 99,
-      "avg_confidence": 0.2443,
-      "accuracy": 0.2121
+      "count": 51,
+      "avg_confidence": 0.2442,
+      "accuracy": 0.2745
     },
     {
       "bin_low": 0.267,
       "bin_high": 0.333,
-      "count": 356,
-      "avg_confidence": 0.3044,
-      "accuracy": 0.3146
+      "count": 186,
+      "avg_confidence": 0.3025,
+      "accuracy": 0.3118
     },
     {
       "bin_low": 0.333,
       "bin_high": 0.4,
-      "count": 614,
-      "avg_confidence": 0.3687,
-      "accuracy": 0.3941
+      "count": 308,
+      "avg_confidence": 0.3681,
+      "accuracy": 0.4091
     },
     {
       "bin_low": 0.4,
       "bin_high": 0.467,
-      "count": 825,
-      "avg_confidence": 0.435,
-      "accuracy": 0.4533
+      "count": 399,
+      "avg_confidence": 0.4342,
+      "accuracy": 0.4637
     },
     {
       "bin_low": 0.467,
       "bin_high": 0.533,
-      "count": 996,
-      "avg_confidence": 0.5002,
-      "accuracy": 0.5291
+      "count": 478,
+      "avg_confidence": 0.5,
+      "accuracy": 0.5293
     },
     {
       "bin_low": 0.533,
       "bin_high": 0.6,
-      "count": 1051,
-      "avg_confidence": 0.5662,
-      "accuracy": 0.5737
+      "count": 524,
+      "avg_confidence": 0.5655,
+      "accuracy": 0.5553
     },
     {
       "bin_low": 0.6,
       "bin_high": 0.667,
-      "count": 1009,
-      "avg_confidence": 0.6337,
-      "accuracy": 0.6373
+      "count": 508,
+      "avg_confidence": 0.6333,
+      "accuracy": 0.6594
     },
     {
       "bin_low": 0.667,
       "bin_high": 0.733,
-      "count": 1141,
-      "avg_confidence": 0.7,
-      "accuracy": 0.7432
+      "count": 574,
+      "avg_confidence": 0.7001,
+      "accuracy": 0.77
     },
     {
       "bin_low": 0.733,
       "bin_high": 0.8,
-      "count": 1306,
-      "avg_confidence": 0.7677,
-      "accuracy": 0.7871
+      "count": 680,
+      "avg_confidence": 0.768,
+      "accuracy": 0.7912
     },
     {
       "bin_low": 0.8,
       "bin_high": 0.867,
-      "count": 1569,
-      "avg_confidence": 0.8347,
-      "accuracy": 0.8477
+      "count": 763,
+      "avg_confidence": 0.8345,
+      "accuracy": 0.8689
     },
     {
       "bin_low": 0.867,
       "bin_high": 0.933,
-      "count": 2270,
-      "avg_confidence": 0.9021,
-      "accuracy": 0.9048
+      "count": 1138,
+      "avg_confidence": 0.902,
+      "accuracy": 0.9139
     },
     {
       "bin_low": 0.933,
       "bin_high": 1.0,
-      "count": 4568,
-      "avg_confidence": 0.9717,
-      "accuracy": 0.9604
+      "count": 2293,
+      "avg_confidence": 0.9714,
+      "accuracy": 0.9564
     }
   ],
-  "method": "temperature scaling, grid-searched over T in [0.5, 5.0] to minimize expected calibration error on the shared validation split; argmax (and therefore accuracy/macro-F1) is unchanged"
+  "method": "temperature scaling, grid-searched over T in [0.05, 5.00] to minimize expected calibration error on half of the validation rows; ECE is reported on the other, untouched half. Argmax (and therefore accuracy/macro-F1) is unchanged"
 }

@@ -1,8 +1,8 @@
 ,Anxiety,Bipolar,Depression,Normal,Personality disorder,Stress,Suicidal
-Anxiety,1031,21,21,19,31,31,3
-Bipolar,20,704,41,9,70,19,1
-Depression,29,42,3493,55,16,31,942
-Normal,23,6,23,4803,7,101,30
-Personality disorder,13,18,34,7,279,19,0
-Stress,43,14,26,48,32,651,5
-Suicidal,1,2,708,45,2,2,2342
+Anxiety,1024,19,18,21,36,34,5
+Bipolar,26,726,24,10,63,13,2
+Depression,34,43,3469,63,22,32,945
+Normal,20,6,36,4804,10,88,29
+Personality disorder,12,17,19,11,297,12,2
+Stress,40,17,22,71,34,626,9
+Suicidal,1,9,889,48,1,6,2148

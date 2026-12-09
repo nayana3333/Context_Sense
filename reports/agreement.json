@@ -1,0 +1,23 @@
+{
+  "available": true,
+  "samples": 4697,
+  "all_three": 0.6817,
+  "svm_lstm": 0.7664,
+  "svm_bert": 0.7873,
+  "lstm_bert": 0.7716,
+  "head_to_head": {
+    "SVM": {
+      "accuracy": 0.7716,
+      "macro_f1": 0.726
+    },
+    "LSTM": {
+      "accuracy": 0.7622,
+      "macro_f1": 0.7101
+    },
+    "BERT": {
+      "accuracy": 0.8244,
+      "macro_f1": 0.8104
+    }
+  },
+  "basis": "SVM and LSTM splits are reproduced exactly; the shipped BERT weights were trained in an earlier run whose split is reconstructed from its seed and cannot be independently verified."
+}

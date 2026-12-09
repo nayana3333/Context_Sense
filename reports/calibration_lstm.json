@@ -1,11 +1,14 @@
 {
   "model": "LSTM",
-  "temperature": 3.85,
+  "temperature": 3.9,
   "samples": 15805,
-  "accuracy_on_this_split": 0.7585,
-  "ece_before": 0.1919,
-  "ece_after": 0.0241,
-  "improvement": 0.1678,
+  "samples_fit": 7902,
+  "samples_reported": 7903,
+  "accuracy_on_this_split": 0.7548,
+  "prediction_match_with_saved": 1.0,
+  "ece_before": 0.1971,
+  "ece_after": 0.0227,
+  "improvement": 0.1744,
   "reliability_before": [
     {
       "bin_low": 0.0,
@@ -38,79 +41,79 @@
     {
       "bin_low": 0.267,
       "bin_high": 0.333,
-      "count": 2,
-      "avg_confidence": 0.3078,
+      "count": 1,
+      "avg_confidence": 0.3154,
       "accuracy": 0.0
     },
     {
       "bin_low": 0.333,
       "bin_high": 0.4,
-      "count": 11,
-      "avg_confidence": 0.3757,
-      "accuracy": 0.1818
+      "count": 6,
+      "avg_confidence": 0.3746,
+      "accuracy": 0.1667
     },
     {
       "bin_low": 0.4,
       "bin_high": 0.467,
-      "count": 50,
-      "avg_confidence": 0.4374,
-      "accuracy": 0.26
+      "count": 24,
+      "avg_confidence": 0.4396,
+      "accuracy": 0.2917
     },
     {
       "bin_low": 0.467,
       "bin_high": 0.533,
-      "count": 199,
-      "avg_confidence": 0.5079,
-      "accuracy": 0.3769
+      "count": 102,
+      "avg_confidence": 0.5068,
+      "accuracy": 0.4412
     },
     {
       "bin_low": 0.533,
       "bin_high": 0.6,
-      "count": 302,
-      "avg_confidence": 0.5664,
-      "accuracy": 0.4503
+      "count": 146,
+      "avg_confidence": 0.5658,
+      "accuracy": 0.4521
     },
     {
       "bin_low": 0.6,
       "bin_high": 0.667,
-      "count": 304,
-      "avg_confidence": 0.6337,
-      "accuracy": 0.4243
+      "count": 142,
+      "avg_confidence": 0.6346,
+      "accuracy": 0.4366
     },
     {
       "bin_low": 0.667,
       "bin_high": 0.733,
-      "count": 345,
+      "count": 173,
       "avg_confidence": 0.701,
-      "accuracy": 0.4667
+      "accuracy": 0.4046
     },
     {
       "bin_low": 0.733,
       "bin_high": 0.8,
-      "count": 368,
-      "avg_confidence": 0.7694,
-      "accuracy": 0.4647
+      "count": 185,
+      "avg_confidence": 0.7673,
+      "accuracy": 0.4486
     },
     {
       "bin_low": 0.8,
       "bin_high": 0.867,
-      "count": 466,
-      "avg_confidence": 0.8358,
-      "accuracy": 0.4957
+      "count": 226,
+      "avg_confidence": 0.8348,
+      "accuracy": 0.5088
     },
     {
       "bin_low": 0.867,
       "bin_high": 0.933,
-      "count": 819,
-      "avg_confidence": 0.905,
-      "accuracy": 0.5519
+      "count": 419,
+      "avg_confidence": 0.9048,
+      "accuracy": 0.5346
     },
     {
       "bin_low": 0.933,
       "bin_high": 1.0,
-      "count": 12939,
-      "avg_confidence": 0.9949,
-      "accuracy": 0.8206
+      "count": 6479,
+      "avg_confidence": 0.9947,
+      "accuracy": 0.8154
     }
   ],
   "reliability_after": [
@@ -138,87 +141,87 @@
     {
       "bin_low": 0.2,
       "bin_high": 0.267,
-      "count": 60,
-      "avg_confidence": 0.2457,
-      "accuracy": 0.2167
+      "count": 29,
+      "avg_confidence": 0.2474,
+      "accuracy": 0.2069
     },
     {
       "bin_low": 0.267,
       "bin_high": 0.333,
-      "count": 243,
-      "avg_confidence": 0.3064,
-      "accuracy": 0.3663
+      "count": 135,
+      "avg_confidence": 0.3043,
+      "accuracy": 0.3852
     },
     {
       "bin_low": 0.333,
       "bin_high": 0.4,
-      "count": 533,
-      "avg_confidence": 0.3698,
-      "accuracy": 0.4259
+      "count": 262,
+      "avg_confidence": 0.3695,
+      "accuracy": 0.4504
     },
     {
       "bin_low": 0.4,
       "bin_high": 0.467,
-      "count": 734,
-      "avg_confidence": 0.4358,
-      "accuracy": 0.4632
+      "count": 370,
+      "avg_confidence": 0.4344,
+      "accuracy": 0.4568
     },
     {
       "bin_low": 0.467,
       "bin_high": 0.533,
-      "count": 1050,
+      "count": 551,
       "avg_confidence": 0.5009,
-      "accuracy": 0.5619
+      "accuracy": 0.5354
     },
     {
       "bin_low": 0.533,
       "bin_high": 0.6,
-      "count": 1072,
+      "count": 582,
       "avg_confidence": 0.5664,
-      "accuracy": 0.5765
+      "accuracy": 0.5739
     },
     {
       "bin_low": 0.6,
       "bin_high": 0.667,
-      "count": 1133,
-      "avg_confidence": 0.6341,
-      "accuracy": 0.6408
+      "count": 594,
+      "avg_confidence": 0.634,
+      "accuracy": 0.6448
     },
     {
       "bin_low": 0.667,
       "bin_high": 0.733,
-      "count": 1209,
-      "avg_confidence": 0.6996,
-      "accuracy": 0.7047
+      "count": 628,
+      "avg_confidence": 0.6993,
+      "accuracy": 0.7054
     },
     {
       "bin_low": 0.733,
       "bin_high": 0.8,
-      "count": 1427,
+      "count": 772,
       "avg_confidence": 0.7674,
-      "accuracy": 0.7687
+      "accuracy": 0.7798
     },
     {
       "bin_low": 0.8,
       "bin_high": 0.867,
-      "count": 1856,
-      "avg_confidence": 0.8346,
-      "accuracy": 0.8125
+      "count": 908,
+      "avg_confidence": 0.8347,
+      "accuracy": 0.7985
     },
     {
       "bin_low": 0.867,
       "bin_high": 0.933,
-      "count": 2571,
-      "avg_confidence": 0.9025,
-      "accuracy": 0.8689
+      "count": 1249,
+      "avg_confidence": 0.9026,
+      "accuracy": 0.8815
     },
     {
       "bin_low": 0.933,
       "bin_high": 1.0,
-      "count": 3917,
-      "avg_confidence": 0.9679,
-      "accuracy": 0.9431
+      "count": 1823,
+      "avg_confidence": 0.9673,
+      "accuracy": 0.9479
     }
   ],
-  "method": "temperature scaling, grid-searched over T in [0.05, 5.00] to minimize expected calibration error on the shared validation split; argmax (and therefore accuracy/macro-F1) is unchanged"
+  "method": "temperature scaling, grid-searched over T in [0.05, 5.00] to minimize expected calibration error on half of the validation rows; ECE is reported on the other, untouched half. Argmax (and therefore accuracy/macro-F1) is unchanged"
 }
