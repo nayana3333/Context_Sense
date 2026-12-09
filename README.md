@@ -164,7 +164,11 @@ The registry reports artifact and runtime state separately. Models load lazily (
 
 Raw SVM, LSTM and BERT outputs stay available as independent results. The default `contextsense` policy averages the available models' probability vectors and applies a narrow correction for very short statements only when an explicit cue is present; the response names the policy, the constituent predictions and any correction applied.
 
-Weak input does not get a confident label. Text with no usable content, unsupported scripts, and statements with too little context come back as `needs_clarification`, and low-margin or disagreeing predictions are flagged through a confidence band. The underlying model prediction is preserved in the response either way (`decision.model_prediction_preserved`).
+Weak input does not get a confident label. A statement comes back as `needs_clarification` when it is a single word, a link with no personal content, an explicit request for something else ("what is the weather"), repetitive noise, or in an unsupported script or language (non-Latin scripts, and Spanish, French, German, Portuguese or Italian written in Latin letters). Ordinary everyday sentences with no mental-health vocabulary are the Normal class, so they are classified rather than rejected.
+
+The confidence band comes from the calibrated ensemble score, not from rules. On the 4,697 held-out rows shared by all three models the ensemble is right 92.5% of the time at a score of 0.65 or more, 66% between 0.45 and 0.65, and 48% below 0.45. So `high` is 0.65 and above, `medium` is 0.45 to 0.65, and below 0.45 the label is withheld. The band steps down once when the models disagree or the text contains negation, because accuracy is lower in both cases at the same score. A label is also withheld when its only lexical support is negated ("I don't feel anxious anymore"), since bag-of-words style models read the negated cue as evidence for the label.
+
+Measured on the same held-out rows: the system answers 85% of them, 85.2% correct on those it answers (83.1% overall); the answered rows split into `high` 92.9% (58% of rows), `medium` 71.2% (23%) and `low` 59.2% (5%). The underlying model prediction is preserved in the response either way (`decision.model_prediction_preserved`).
 
 ### Text handling
 

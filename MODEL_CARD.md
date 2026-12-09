@@ -37,7 +37,7 @@ SVM and LSTM are validated on a stratified 70/30 split (seed 42, 15,805 rows). B
 | SVM | 0.7699 | 0.7306 |
 | LSTM | 0.7548 | 0.7057 |
 
-On the 4,697 rows common to all three validation sets: BERT 0.8244 / 0.8104, SVM 0.7716 / 0.7260, LSTM 0.7622 / 0.7101 (accuracy / macro-F1).
+On the 4,697 rows common to all three validation sets: BERT 0.8244 / 0.8104, SVM 0.7716 / 0.7260, LSTM 0.7622 / 0.7101 (accuracy / macro-F1). The ContextSense ensemble scores 0.8310 / 0.8150 on the same rows. Its edge over BERT alone (+0.65 points accuracy) is within noise: the paired-bootstrap 95% interval is -0.2 to +1.5 points. What the ensemble adds is a disagreement signal and a score that stays calibrated, which the uncertainty layer uses, not a proven accuracy gain.
 
 Confidence is temperature-scaled per model; expected calibration error on held-out rows is 0.024 (SVM), 0.023 (LSTM) and 0.049 (BERT). Run `python evaluate.py` and `python calibrate.py` for per-class reports, confusion matrices and calibration reports.
 
@@ -55,7 +55,7 @@ Confidence is temperature-scaled per model; expected calibration error on held-o
 
 - Prominent non-diagnostic disclaimer.
 - Independent high-risk phrase escalation with human-support resources; it never changes the classifier result.
-- Abstention (`needs_clarification`) for low-information, unsupported-language and low-confidence input.
+- Abstention (`needs_clarification`) for low-information, unsupported-language, off-task, negation-contradicted and low-confidence (calibrated score below 0.45) input; confidence bands are derived from the calibrated score.
 - No input-text retention in telemetry, feedback or logs.
 - Calibrated, explicitly labelled score semantics and runtime availability.
 - Per-class evaluation, model provenance and explicit limitations.
