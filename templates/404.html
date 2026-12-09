@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Page not found — ContextSense{% endblock %}
+{% block main %}
+<section class="not-found">
+  <p class="overline">Error 404</p>
+  <h1>That page does not exist.</h1>
+  <p class="intro-text">The address may be mistyped or the page may have moved. The classifier and the evaluation results are one click away.</p>
+  <div class="not-found-actions">
+    <a class="primary-button link-button" href="/"><span>Open the workspace</span><span aria-hidden="true">→</span></a>
+    <a class="secondary-button" href="/evaluation">View evaluation</a>
+  </div>
+</section>
+{% endblock %}

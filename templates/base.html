@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fff7f2" />
+    <meta name="description" content="{% block description %}Compare SVM, LSTM and BERT on mental-health text classification, with calibrated confidence, abstention and transparent explanations.{% endblock %}" />
+    <title>{% block title %}ContextSense{% endblock %}</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="wordmark" href="/" aria-label="ContextSense home">ContextSense</a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/"{% if active_page == "workspace" %} aria-current="page"{% endif %}>Workspace</a>
+          <a href="/evaluation"{% if active_page == "evaluation" %} aria-current="page"{% endif %}>Evaluation</a>
+        </nav>
+        <span class="system-status" id="systemStatus" role="status"><i aria-hidden="true"></i><span>Checking models…</span></span>
+      </div>
+    </header>
+
+    <main id="main">
+      {% block main %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      <span>ContextSense <small>v{{ service_version }}</small></span>
+      <p>Educational project. It does not diagnose conditions or replace professional care.</p>
+      <div><a href="/evaluation">Evaluation</a><a href="/static/openapi.yaml">API spec</a><a href="/api/v1/health">API health</a></div>
+    </footer>
+
+    <script src="/static/common.js?v={{ asset_version }}" defer></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
