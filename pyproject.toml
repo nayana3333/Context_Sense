@@ -1,6 +1,6 @@
 [project]
 name = "contextsense-classifier"
-version = "3.0.0"
+version = "3.1.0"
 description = "Reproducible comparison of SVM, LSTM, and BERT for seven-class text classification"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -19,7 +19,7 @@ markers = ["slow: loads neural model artifacts"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-exclude = [".venv", "results", "preds", "knime_workflows"]
+exclude = [".venv", "results", "preds", "training_output"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]

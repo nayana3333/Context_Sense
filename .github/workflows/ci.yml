@@ -4,6 +4,13 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,7 +24,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check app.py mental_health tests tools evaluate.py calibrate.py
+      - run: ruff check .
       - run: python -m pip_audit -r requirements.txt
       - run: pytest --cov=mental_health --cov=app --cov-report=term-missing
       - run: python evaluate.py
