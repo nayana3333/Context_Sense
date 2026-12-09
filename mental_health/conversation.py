@@ -11,9 +11,10 @@ from threading import Lock
 class ConversationStore:
     """Keep short-lived derived signals; raw user statements are never stored."""
 
-    def __init__(self, ttl_seconds: int = 1800, max_turns: int = 8):
+    def __init__(self, ttl_seconds: int = 1800, max_turns: int = 8, max_sessions: int = 5_000):
         self.ttl_seconds = ttl_seconds
         self.max_turns = max_turns
+        self.max_sessions = max_sessions
         self._lock = Lock()
         self._sessions: dict[str, dict] = {}
 
@@ -21,6 +22,11 @@ class ConversationStore:
         session_id = uuid.uuid4().hex
         now = time.time()
         with self._lock:
+            self._prune(now)
+            # Hard cap: every page load creates a session, so evict the least recently used when full.
+            while len(self._sessions) >= self.max_sessions:
+                oldest = min(self._sessions, key=lambda key: self._sessions[key]["updated_at"])
+                del self._sessions[oldest]
             self._sessions[session_id] = {"created_at": now, "updated_at": now, "turns": []}
         return {"session_id": session_id, "expires_in_seconds": self.ttl_seconds, "raw_text_stored": False}
 
