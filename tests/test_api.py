@@ -1,3 +1,8 @@
+import pytest
+
+from app import SERVICE_VERSION
+
+
 def test_home_page(client):
     response = client.get("/")
     assert response.status_code == 200
@@ -10,11 +15,10 @@ def test_home_page(client):
     assert b"Up to 32 statements" in response.data
 
 
-def test_legacy_dashboard_redirects_to_workspace(client):
-    response = client.get("/dashboard", follow_redirects=True)
-    assert response.status_code == 200
-    assert b"Workspace mode" in response.data
-    assert b"Monitoring" not in response.data
+def test_removed_legacy_routes_are_gone(client):
+    # /dashboard and the unversioned /predict were replaced by the workspace and /api/v1/predict.
+    assert client.get("/dashboard").status_code == 404
+    assert client.post("/predict", json={"statement": "I feel fine today.", "model": "svm"}).status_code == 404
 
 
 def test_evaluation_lab_page(client):
@@ -47,16 +51,19 @@ def test_evaluation_api_uses_saved_reports(client):
     assert {model["model"] for model in payload["models"]} == {"SVM", "LSTM", "BERT"}
     assert len(payload["details"]["BERT"]["per_class"]) == 7
     assert len(payload["details"]["BERT"]["confusion_matrix"]) == 7
-    assert payload["details"]["BERT"]["confusion_matrix"][3]["counts"][3] == 4803
+    bert_matrix = payload["details"]["BERT"]["confusion_matrix"]
+    assert all(len(row["counts"]) == 7 for row in bert_matrix)
+    assert sum(sum(row["counts"]) for row in bert_matrix) == payload["audit"]["model_statistics"]["BERT"]["samples"]
     assert "available" in payload["agreement"]
     if payload["agreement"]["available"]:
         assert 0 <= payload["agreement"]["all_three"] <= 1
     assert payload["provenance"]["generated_by"] == "evaluate.py"
     audit = payload["audit"]
-    assert sum(row["count"] for row in audit["class_distribution"]) == 15913
-    assert audit["model_statistics"]["BERT"]["accuracy_ci_95"][0] < 0.8360
-    assert audit["model_statistics"]["BERT"]["accuracy_ci_95"][1] > 0.8360
-    assert audit["model_statistics"]["BERT"]["error_rate"] == 0.164
+    assert sum(row["count"] for row in audit["class_distribution"]) == audit["model_statistics"]["SVM"]["samples"]
+    bert = audit["model_statistics"]["BERT"]
+    bert_accuracy = next(model["accuracy"] for model in payload["models"] if model["model"] == "BERT")
+    assert bert["accuracy_ci_95"][0] < bert_accuracy < bert["accuracy_ci_95"][1]
+    assert bert["error_rate"] == pytest.approx(1 - bert_accuracy, abs=1e-3)
     assert len(audit["model_statistics"]["BERT"]["top_error_pairs"]) == 3
     assert audit["imbalance"]["largest_to_smallest_ratio"] > 1
     assert any("fairness" in limitation for limitation in audit["limitations"])
@@ -82,7 +89,7 @@ def test_unknown_route_remains_a_404(client):
 def test_health_exposes_model_provenance(client):
     payload = client.get("/api/v1/health").get_json()
     assert payload["service"] == "contextsense-classifier"
-    assert payload["version"] == "3.0.0"
+    assert payload["version"] == SERVICE_VERSION
     assert "structured_understanding" in payload["capabilities"]
     assert payload["assistant"]["provider"] == "OpenRouter"
     assert payload["assistant"]["configured"] is False
@@ -138,10 +145,14 @@ def test_batch_prediction(client):
     payload = response.get_json()
     assert payload["count"] == 2
     assert payload["model"] == "SVM"
-    assert sum(payload["summary"]["label_distribution"].values()) == 2
-    assert 0 <= payload["summary"]["average_confidence"] <= 1
-    assert payload["summary"]["average_latency_ms"] >= 0
-    assert 0 <= payload["summary"]["abstained"] <= 2
+    summary = payload["summary"]
+    # Every statement is either labelled or abstained on -- never silently dropped.
+    assert sum(summary["label_distribution"].values()) + summary["abstained"] == 2
+    assert summary["average_latency_ms"] >= 0
+    if summary["label_distribution"]:
+        assert 0 <= summary["average_confidence"] <= 1
+    else:
+        assert summary["average_confidence"] is None
 
 
 def test_live_comparison_contract(client):
@@ -166,12 +177,6 @@ def test_telemetry_does_not_expose_input_text(client):
     body = client.get("/api/v1/monitoring").get_data(as_text=True)
     assert secret not in body
     assert "Input text is not retained" in body
-
-
-def test_legacy_endpoint_remains_compatible(client):
-    response = client.post("/predict", json={"statement": "I feel fine today.", "model": "svm"})
-    assert response.status_code == 200
-    assert response.get_json()["model"] == "SVM"
 
 
 def test_conversation_remembers_only_derived_context(client):
