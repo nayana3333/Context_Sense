@@ -17,10 +17,13 @@ from .text import contraction_free, find_cue, is_negated
 SHORT_TEXT_CUES = {
     "Suicidal": (
         "kill myself",
+        "killing myself",
         "end my life",
+        "ending my life",
         "want to die",
         "suicide plan",
         "hurt myself",
+        "hurting myself",
         "no reason to live",
     ),
     "Depression": ("sad", "depressed", "hopeless", "worthless", "miserable", "no motivation"),
