@@ -1,11 +1,31 @@
-# ContextSense
+<div align="center">
+  <img src="docs/images/logo.svg" width="76" alt="ContextSense logo">
+  <h1>ContextSense</h1>
+  <p><b>Mental-health text classification with SVM, LSTM, BERT and a transparent, calibrated ensemble that knows when not to answer.</b></p>
+  <p>
+    <a href="https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml"><img src="https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white" alt="Python 3.11 and 3.12">
+    <img src="https://img.shields.io/badge/Flask-3.1-2D211D?logo=flask&logoColor=white" alt="Flask 3.1">
+    <img src="https://img.shields.io/badge/PyTorch-2.13-AD4F35?logo=pytorch&logoColor=white" alt="PyTorch 2.13">
+    <img src="https://img.shields.io/badge/tests-177-3a2924" alt="177 tests">
+    <img src="https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker ready">
+    <img src="https://img.shields.io/badge/Render-blueprint-46E3B7?logo=render&logoColor=white" alt="Render blueprint">
+  </p>
+  <p>
+    <a href="#interface"><b>Interface</b></a> &nbsp;·&nbsp;
+    <a href="#at-a-glance"><b>At a glance</b></a> &nbsp;·&nbsp;
+    <a href="#evaluation"><b>Evaluation</b></a> &nbsp;·&nbsp;
+    <a href="#system-architecture">Architecture</a> &nbsp;·&nbsp;
+    <a href="#local-setup">Run it</a> &nbsp;·&nbsp;
+    <a href="#api">API</a> &nbsp;·&nbsp;
+    <a href="MODEL_CARD.md">Model card</a> &nbsp;·&nbsp;
+    <a href="DEPLOYMENT.md">Deployment guide</a> &nbsp;·&nbsp;
+    <a href="#limitations">Limitations</a>
+  </p>
+  <sub>Python · NLP · scikit-learn · PyTorch · Transformers · Flask · Docker · built by Nayana S</sub>
+</div>
 
-### Mental-health text classification with SVM, LSTM, BERT and a transparent ensemble
-
-[![CI](https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml/badge.svg)](https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-3.1-2D211D?logo=flask&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.13-AD4F35?logo=pytorch&logoColor=white)
+<br>
 
 ContextSense is an end-to-end NLP system that compares three model families on one seven-class text-classification task and serves them behind a versioned API and a small web app. It combines reproducible evaluation, calibrated confidence, abstention on weak input, token-level explanations, batch processing and an independent safety check in one repository.
 
@@ -30,6 +50,7 @@ It is built for engineering evaluation and education. Labels are dataset categor
 - [Docker](#docker)
 - [Training](#training)
 - [Limitations](#limitations)
+- [Built with](#built-with)
 
 ## Interface
 
@@ -59,7 +80,7 @@ It is built for engineering evaluation and education. Labels are dataset categor
 | Explainability | TF-IDF feature contribution (SVM); gradient x input token saliency (LSTM, BERT) |
 | Calibration | Per-model temperature scaling; ECE measured on rows not used to fit it |
 | Robustness | Unicode normalization, negation handling, Hinglish cues, unsupported-language detection, abstention |
-| Quality controls | 140 tests, Ruff, dependency audit, GitHub Actions |
+| Quality controls | 177 tests, Ruff, dependency audit, GitHub Actions |
 
 ## Evaluation
 
@@ -220,6 +241,7 @@ Context_Sense/
 ├── results/                    # Versioned model bundles (weights in Git LFS)
 ├── preds/                      # Saved validation predictions
 ├── reports/                    # Evaluation, calibration and agreement reports
+├── docs/images/                # README screenshots and logo
 ├── data.csv                    # Source dataset used for training and evaluation
 ├── evaluate.py                 # Reproducible evaluation entry point
 ├── calibrate.py                # Temperature scaling and ECE reports
@@ -379,7 +401,7 @@ pytest --cov=mental_health --cov=app --cov-report=term-missing
 python evaluate.py
 ```
 
-The 140 tests cover request validation, API contracts and error shapes, real model inference, model provenance, batch limits, abstention, text normalization and negation, conversation and feedback privacy, safety separation, OpenRouter fallback, rate limiting, the evaluation pipeline (split reproduction and row-id validation), calibration math, and the front-end contract (no inline script, referenced assets exist, strict CSP).
+The 177 tests cover request validation, API contracts and error shapes, real model inference, model provenance, batch limits, abstention, text normalization and negation, conversation and feedback privacy, safety separation, OpenRouter fallback, rate limiting, the evaluation pipeline (split reproduction and row-id validation), calibration math, and the front-end contract (no inline script, referenced assets exist, strict CSP).
 
 ## Docker
 
@@ -419,6 +441,27 @@ The source data is the Kaggle [Sentiment Analysis for Mental Health](https://www
 - The in-process rate limiter, SQLite feedback store and telemetry suit a single-instance deployment, not a horizontally scaled one.
 
 See [MODEL_CARD.md](MODEL_CARD.md) for model scope and [SECURITY.md](SECURITY.md) for deployment controls and privacy assumptions.
+
+## Built with
+
+| What | Used for |
+|---|---|
+| Kaggle [Sentiment Analysis for Mental Health](https://www.kaggle.com/datasets/suchintikasarkar/sentiment-analysis-for-mental-health/data) (53,043 statements, 7 classes) | Training and evaluation data |
+| scikit-learn (TF-IDF, LinearSVC), NumPy, pandas | SVM baseline, splits, metrics |
+| PyTorch | LSTM classifier with packed sequences, gradient x input saliency |
+| Hugging Face Transformers, Accelerate (`bert-base-uncased`) | Fine-tuned BERT |
+| Temperature scaling, expected calibration error | Calibrated confidence, measured on rows not used to fit it |
+| Flask, Waitress | Versioned REST API and production server |
+| Jinja templates, vanilla JavaScript, strict Content-Security-Policy | Web app with no framework and no inline scripts |
+| OpenAPI 3 | API contract in `static/openapi.yaml`, served by the app itself |
+| SQLite | Structured feedback store that never keeps input text |
+| OpenRouter (optional) | Plain-language response layer with a local fallback |
+| Docker, Docker Compose, Render Blueprint, Git LFS | Packaging, deployment and model-weight storage |
+| pytest, pytest-cov, Ruff, pip-audit | Tests, lint and dependency audit |
+| GitHub Actions | CI: tests and Docker build on every push |
+| MLflow (optional) | Local experiment tracking for training runs |
+
+Methods drawn from published work: BERT (Devlin et al., 2019), temperature scaling (Guo et al., 2017), expected calibration error (Naeini et al., 2015).
 
 ## Maintainer
 
