@@ -1,19 +1,17 @@
 # ContextSense
 
-### Mental-health text classification with SVM, LSTM, and BERT
+### Mental-health text classification with SVM, LSTM, BERT and a transparent ensemble
 
 [![CI](https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml/badge.svg)](https://github.com/nayana3333/Context_Sense/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.1-2D211D?logo=flask&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.13-AD4F35?logo=pytorch&logoColor=white)
 
-ContextSense is an end-to-end NLP system for comparing three model families on the same seven-class text-classification task. It combines reproducible evaluation, versioned inference APIs, uncertainty handling, model explanations, batch processing, and a small web interface in one repository.
+ContextSense is an end-to-end NLP system that compares three model families on one seven-class text-classification task and serves them behind a versioned API and a small web app. It combines reproducible evaluation, calibrated confidence, abstention on weak input, token-level explanations, batch processing and an independent safety check in one repository.
 
-The system is designed for engineering evaluation and education. Its labels are dataset categories, not clinical findings, and its outputs must not be used for diagnosis, treatment, crisis triage, or decisions affecting a person’s rights or access to services.
+It is built for engineering evaluation and education. Labels are dataset categories, not clinical findings, and outputs must not be used for diagnosis, treatment, crisis triage, or decisions affecting a person's rights or access to services.
 
-**Repository:** [github.com/nayana3333/Context_Sense](https://github.com/nayana3333/Context_Sense)
-
-**Maintainer:** [Nayana](https://github.com/nayana3333)
+**Repository:** [github.com/nayana3333/Context_Sense](https://github.com/nayana3333/Context_Sense) · **Maintainer:** [Nayana](https://github.com/nayana3333)
 
 ## Contents
 
@@ -27,7 +25,7 @@ The system is designed for engineering evaluation and education. Its labels are 
 - [Local setup](#local-setup)
 - [API](#api)
 - [Configuration](#configuration)
-- [Optional OpenRouter response layer](#optional-openrouter-response-layer)
+- [Deployment](#deployment)
 - [Testing and verification](#testing-and-verification)
 - [Docker](#docker)
 - [Training](#training)
@@ -43,8 +41,8 @@ The system is designed for engineering evaluation and education. Its labels are 
     <td width="50%"><img src="docs/images/evaluation.png" alt="Validation metrics and error analysis" /></td>
   </tr>
   <tr>
-    <td><strong>Model comparison</strong><br />The same statement is evaluated by SVM, LSTM, and BERT, with score bands, alternatives, explanations, and runtime shown separately.</td>
-    <td><strong>Evaluation</strong><br />Saved validation predictions drive the comparison table, confidence intervals, class distribution, and common-error analysis.</td>
+    <td><strong>Model comparison</strong><br />The same statement runs through SVM, LSTM and BERT, with scores, alternatives, explanations and runtime shown side by side.</td>
+    <td><strong>Evaluation</strong><br />Saved validation predictions drive the metrics table, confidence intervals, calibration, class balance and common-error analysis.</td>
   </tr>
 </table>
 
@@ -53,146 +51,182 @@ The system is designed for engineering evaluation and education. Its labels are 
 | Area | Implementation |
 |---|---|
 | Task | Seven-class English text classification |
-| Dataset | 53,043 labelled statements (52,681 after dropping rows with no statement text) |
-| Validation | ~15.8-15.9K samples; fixed 70/30 split; random seed 42 (exact count varies slightly by model -- see note below) |
-| Models | TF-IDF + LinearSVC, PyTorch LSTM, fine-tuned BERT |
-| Best result | BERT — 0.8360 accuracy and 0.8106 macro-F1 |
-| Serving | Flask API, Waitress, Docker, health checks |
+| Dataset | 53,043 labelled statements (52,681 usable after dropping rows with no text) |
+| Models | TF-IDF + LinearSVC, PyTorch LSTM, fine-tuned BERT, and the ContextSense ensemble of the three |
+| Best single model | BERT: 0.8228 accuracy, 0.8044 macro-F1 on its own validation split |
+| Serving | Flask API, Waitress, Docker, health checks, Render Blueprint |
 | Interfaces | Single prediction, three-model comparison, batch CSV workflow, evaluation report |
-| Explainability | TF-IDF feature contribution (SVM); gradient × input token saliency (LSTM, BERT) |
-| Calibration | Per-model temperature scaling, fit to minimize expected calibration error |
-| Quality controls | 64 tests, Ruff, dependency audit, GitHub Actions |
+| Explainability | TF-IDF feature contribution (SVM); gradient x input token saliency (LSTM, BERT) |
+| Calibration | Per-model temperature scaling; ECE measured on rows not used to fit it |
+| Robustness | Unicode normalization, negation handling, Hinglish cues, unsupported-language detection, abstention |
+| Quality controls | 140 tests, Ruff, dependency audit, GitHub Actions |
 
 ## Evaluation
 
-Every model is evaluated against the same saved validation rows. Macro-F1 is the primary comparison metric because the class distribution is imbalanced: the largest validation class contains 4,993 samples and the smallest contains 370.
+Macro-F1 is the primary comparison metric because the classes are imbalanced (the largest validation class has about 4,900 samples, the smallest 323 to 370). Each model is scored on its own saved validation split:
 
-| Model | Accuracy | Macro precision | Macro recall | Macro-F1 | Weighted-F1 | Cohen’s κ |
-|---|---:|---:|---:|---:|---:|---:|
-| **BERT** | **0.8360** | **0.8048** | **0.8185** | **0.8106** | **0.8367** | **0.7871** |
-| SVM | 0.7699 | 0.7244 | 0.7386 | 0.7306 | 0.7688 | 0.7008 |
-| LSTM | 0.7548 | 0.7131 | 0.7000 | 0.7057 | 0.7562 | 0.6799 |
+| Model | Samples | Accuracy | Macro precision | Macro recall | Macro-F1 | Weighted-F1 | Cohen's κ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **BERT** | 15,913 | **0.8228** | **0.7972** | **0.8143** | **0.8044** | **0.8229** | **0.7698** |
+| SVM | 15,805 | 0.7699 | 0.7244 | 0.7386 | 0.7306 | 0.7688 | 0.7008 |
+| LSTM | 15,805 | 0.7548 | 0.7131 | 0.7000 | 0.7057 | 0.7562 | 0.6799 |
 
-BERT improves macro-F1 by 8.0 percentage points over the SVM baseline on this split. Its 95% Wilson accuracy interval is 0.8301–0.8417. These figures describe this validation set only; they are not evidence of clinical validity or performance on a new population.
+95% Wilson accuracy intervals: BERT 0.8168 to 0.8287, SVM 0.7633 to 0.7764, LSTM 0.7481 to 0.7615.
 
-**A found-and-fixed correctness bug:** LSTM's batched validation accuracy (measured with `DataLoader` batches of 32-64) looked fine at ~72-74%, but real single-statement API accuracy -- exactly how every production request is scored -- was only ~50%. The cause: `nn.LSTM` has no notion of padding on its own, so the model's final hidden state was silently contaminated by trailing pad-zero timesteps whenever a shorter statement shared a batch with a longer one. A single statement scored alone has no padding and was therefore evaluated on an out-of-distribution computation the model never saw cleanly during training. Fixed by switching the LSTM forward pass to `pack_padded_sequence`/masked hidden-state extraction across `lstm.py`, `registry.py`, and `calibrate.py`; verified mathematically that scores are now identical whether a statement is classified alone or padded in a batch, then retrained. Single-statement accuracy is now 0.7548, matching the (also-corrected) batched validation number.
+The three validation sets are not identical, so a like-for-like comparison uses the 4,697 rows that appear in all of them:
 
-**Note on split sizes:** SVM and LSTM were retrained on a corrected dataset load (52,681 usable rows after dropping ~362 rows with missing statement text; validation = 15,805). BERT's weights predate that fix (validation = 15,913) and are scheduled for retraining. Because `scikit-learn`'s stratified shuffling is not guaranteed bit-stable across library versions, these are two different (though same-seed, same-fraction) splits -- so cross-model prediction agreement is temporarily unavailable in the Evaluation dashboard until BERT is retrained on the same corrected split; each model's own accuracy/macro-F1/confusion matrix above remains independently valid.
+| Model | Accuracy | Macro-F1 |
+|---|---:|---:|
+| BERT | 0.8244 | 0.8104 |
+| SVM | 0.7716 | 0.7260 |
+| LSTM | 0.7622 | 0.7101 |
 
-The committed prediction files and reports are the source of the table above:
+On that common subset all three models agree on 68.2% of rows (SVM and BERT agree on 78.7%).
+
+### Calibrated confidence
+
+Raw model scores are not trustworthy as confidences, so `calibrate.py` fits one temperature per model on half of the validation rows and reports expected calibration error (ECE) on the other, untouched half. Temperature scaling divides every score by the same constant, so it never changes which label wins; accuracy and macro-F1 are unaffected.
+
+| Model | Temperature | ECE before | ECE after |
+|---|---:|---:|---:|
+| SVM | 0.5 | 0.2461 | 0.0241 |
+| LSTM | 3.9 | 0.1971 | 0.0227 |
+| BERT | 2.5 | 0.1498 | 0.0485 |
+
+### Evaluation integrity
+
+- SVM and LSTM use a stratified 70/30 split (seed 42) of the cleaned rows. `evaluate.py` reproduces that split from the seed and checks each prediction file's true labels against the dataset row by row, failing loudly on any mismatch.
+- The shipped BERT weights come from an earlier training run whose log reported 0.8360 accuracy. Re-scoring those exact weights gives 0.8228, so the benchmark was regenerated from the shipped weights and that lower, reproducible figure is what is reported. Its split is reconstructed from the training seed and cannot be independently verified. Retraining with `bert.py` (shared split, recorded row ids) makes it fully verifiable.
+- `calibrate.py` refuses to proceed if the re-computed scores reproduce less than 99.5% of the saved predictions.
+
+### A found-and-fixed correctness bug
+
+LSTM accuracy measured in batches looked healthy, but single-statement accuracy, which is how every API request is scored, was far lower. `nn.LSTM` has no notion of padding, so trailing pad timesteps contaminated the final hidden state whenever a short statement shared a batch with a longer one. The forward pass now uses `pack_padded_sequence`, scores are identical whether a statement is classified alone or in a batch (covered by a test), and the model was retrained.
+
+Everything above is regenerated by:
+
+```bash
+python evaluate.py     # metrics, per-class reports, confusion matrices, agreement
+python calibrate.py    # temperatures and ECE
+```
 
 ```text
 preds/val_predictions_{svm,lstm,bert}.csv
 reports/evaluation_summary.json
 reports/classification_report_{svm,lstm,bert}.csv
 reports/confusion_matrix_{svm,lstm,bert}.csv
-```
-
-Recompute every metric with:
-
-```bash
-python evaluate.py
+reports/calibration_{svm,lstm,bert}.json
+reports/agreement.json
 ```
 
 ## System architecture
 
 ```mermaid
 flowchart LR
-    UI[Web workspace] --> API[Flask API v1]
+    UI[Web app] --> API[Flask API v1]
     CLIENT[API client] --> API
 
-    API --> VALIDATE[Validation, authentication<br/>and rate limiting]
-    VALIDATE --> REGISTRY[Lazy model registry]
+    API --> VALIDATE[Validation, auth,<br/>rate limiting, request IDs]
+    VALIDATE --> TEXT[Text normalization<br/>and language check]
+    TEXT --> REGISTRY[Lazy model registry]
 
     REGISTRY --> SVM[TF-IDF + LinearSVC]
     REGISTRY --> LSTM[PyTorch LSTM]
     REGISTRY --> BERT[Fine-tuned BERT]
+    SVM --> ENSEMBLE[ContextSense ensemble<br/>+ short-text guardrail]
+    LSTM --> ENSEMBLE
+    BERT --> ENSEMBLE
 
-    API --> UNDERSTAND[Language, theme and<br/>input-quality analysis]
+    TEXT --> UNDERSTAND[Theme and input-quality analysis]
     API --> SAFETY[Independent safety check]
-    API --> TELEMETRY[Aggregate telemetry]
+    API --> TELEMETRY[Aggregate telemetry and drift]
     API --> FEEDBACK[Structured feedback]
     API -. explicit opt-in .-> OPENROUTER[OpenRouter response layer]
 
-    SVM --> RESPONSE[Prediction response]
-    LSTM --> RESPONSE
-    BERT --> RESPONSE
+    ENSEMBLE --> UNCERTAINTY[Calibration and abstention]
+    UNCERTAINTY --> RESPONSE[Prediction response]
     UNDERSTAND --> RESPONSE
     SAFETY --> RESPONSE
 ```
 
-The model registry reports artifact and runtime availability separately. Neural dependencies load only when requested, so the SVM path remains usable when a neural artifact or dependency is unavailable.
+The registry reports artifact and runtime state separately. Models load lazily (or at start-up via `PRELOAD_MODELS`), so the SVM path keeps working when a neural artifact or dependency is unavailable, and `ENABLED_MODELS` lets a small deployment serve only what fits in memory.
 
 ## What the system supports
 
 ### Inference workflows
 
-- **Single:** select a model and inspect its label, score semantics, top alternatives, extracted themes, and explanation metadata. Every model now returns a real explanation: TF-IDF feature contribution for SVM, and gradient x input token saliency for LSTM and BERT (a fresh, grad-enabled forward pass computed via `torch.autograd.grad`, kept separate from the fast `inference_mode` prediction path).
-- **Compare:** send the same statement to SVM, LSTM, and BERT and inspect agreement or disagreement.
-- **Batch:** classify up to 32 statements from pasted text, TXT, or CSV and export a spreadsheet-safe CSV report.
-- **Evaluation:** review overall metrics, per-class precision/recall/F1, confidence intervals, class balance, common errors, confusion matrices, and model agreement.
+- **Analyze:** pick a model and inspect its label, calibrated score, alternatives, extracted themes and explanation. SVM explains with TF-IDF contributions; LSTM and BERT with gradient x input token saliency, computed in a separate grad-enabled pass so the fast `inference_mode` path stays fast.
+- **Compare:** send one statement to SVM, LSTM and BERT and see agreement, disagreement, score gaps and which models were skipped and why.
+- **Batch:** classify up to 32 statements from pasted text, TXT or CSV and export a spreadsheet-safe CSV. Invalid rows are reported by index instead of failing the whole batch.
+- **Evaluation:** metrics, per-class precision/recall/F1, confidence intervals, class balance, common errors, confusion matrices, calibration and model agreement.
 
 ### Decision and uncertainty handling
 
-Raw SVM, LSTM, and BERT predictions remain available as independent outputs. The optional `contextsense` policy combines available model scores and applies a narrow short-text correction only when an explicit cue is detected. The response identifies the policy, constituent predictions, and any correction that was applied.
+Raw SVM, LSTM and BERT outputs stay available as independent results. The default `contextsense` policy averages the available models' probability vectors and applies a narrow correction for very short statements only when an explicit cue is present; the response names the policy, the constituent predictions and any correction applied.
 
-Low-information, out-of-domain, or uncertain inputs can return `needs_clarification` at the product layer without modifying the underlying model prediction. Scores are explicitly reported as model or policy scores, not calibrated probabilities.
+Weak input does not get a confident label. Text with no usable content, unsupported scripts, and statements with too little context come back as `needs_clarification`, and low-margin or disagreeing predictions are flagged through a confidence band. The underlying model prediction is preserved in the response either way (`decision.model_prediction_preserved`).
 
-### Confidence calibration
+### Text handling
 
-`calibrate.py` fits a per-model temperature (grid-searched to minimize expected calibration error, ECE, on a held-out validation split) and `registry.py` applies it before softmax at inference time. Temperature scaling divides every class's raw score by the same constant, so it cannot change which label wins -- accuracy and macro-F1 are exactly as reported in Evaluation -- it only makes the reported confidence value track how often the model is actually right at that confidence level. The Evaluation page's Calibration section shows each model's fitted temperature, ECE before/after, and a reliability diagram. The feature degrades gracefully: if `calibrate.py` hasn't been run for a model, it serves uncalibrated softmax scores exactly as before.
+Input is NFKC-normalized, curly quotes are folded, negation is handled for cue matching ("not happy" is not a wellbeing cue), common Hinglish phrases are recognised, and non-Latin scripts are reported as unsupported rather than silently misclassified. Cue matching is whole-word and inflection-aware ("overwhelmed" matches "overwhelm", "fined" does not match "fine").
 
 ### Privacy and safety boundaries
 
 | Boundary | Behaviour |
 |---|---|
-| Submitted text | Not stored in built-in telemetry or feedback records |
-| Conversation context | Stores derived labels and themes for 30 minutes; never stores raw statements |
-| Feedback | Stores request ID, rating, reason code, and optional corrected label |
-| Safety check | Adds support information but never changes the classifier result |
-| OpenRouter | Disabled by default; text is transmitted only after explicit user opt-in |
-| Logs | Use request IDs and aggregate operational fields rather than input text |
+| Submitted text | Never stored in telemetry, feedback records or logs |
+| Conversation context | Derived labels and themes only, kept for 30 minutes, deletable on request |
+| Feedback | Stores request ID, rating, reason code and optional corrected label |
+| Safety check | Independent phrase matcher that adds support information and never changes the classifier result |
+| OpenRouter | Disabled by default; text is sent only after explicit per-request opt-in |
+| Access logs | Method, path, status and duration only; no query string or body |
 
-Safety phrase matching cannot determine intent or imminent danger. It is a separate support mechanism, not a crisis-assessment model.
+Safety phrase matching cannot determine intent or imminent danger. It is a support mechanism, not a crisis-assessment model.
 
 ## Engineering decisions
 
 | Decision | Reason |
 |---|---|
-| Fixed split and seed | Keeps comparisons repeatable across model families |
-| Saved predictions | Allows metric regeneration without rerunning expensive inference |
+| Fixed seed and verified splits | Evaluation can be reproduced and checked against the dataset |
+| Saved predictions | Metrics regenerate without re-running expensive inference |
 | Macro-F1 as the lead metric | Prevents the largest classes from dominating the comparison |
-| Lazy model loading | Reduces startup cost and isolates unavailable artifacts |
-| Explicit score semantics | Avoids presenting normalized scores as calibrated likelihoods |
-| Model output separated from product policy | Preserves inspectability and benchmark integrity |
-| Independent safety metadata | Prevents support logic from silently altering predictions |
-| Temperature scaling, not retraining | Improves confidence honesty without touching the trained decision boundary or benchmarked accuracy |
-| Gradient x input over model-specific hacks | One explanation method (differentiate the predicted logit w.r.t. input embeddings) works for both LSTM and BERT without bespoke tooling per architecture |
-| `pack_padded_sequence` for LSTM | Makes the final hidden state depend only on a statement's real tokens, not on which other statements happened to share its batch |
-| Graceful degradation over hard failure | The Evaluation API reports each model's own metrics independently and marks cross-model agreement "unavailable" (with a reason) rather than 500ing when validation splits differ in size |
-| Git LFS for BERT | Keeps the 418 MB weight file outside normal Git object storage |
-| Non-root container | Reduces the privileges available to the serving process |
+| Head-to-head on the common rows | Models validated on different splits are compared fairly |
+| Temperature scaling, not retraining | Makes confidence honest without touching the decision boundary or the benchmark |
+| ECE reported on held-out rows | The calibration figure is not graded on the data that fitted it |
+| `pack_padded_sequence` for the LSTM | The final hidden state depends only on a statement's real tokens |
+| Gradient x input explanations | One method works for both LSTM and BERT without architecture-specific tooling |
+| Model output separate from product policy | Keeps results inspectable and the benchmark honest |
+| Independent safety metadata | Support logic can never silently alter a prediction |
+| Lazy loading and `ENABLED_MODELS` | Cheap start-up, isolated failures, and a deployable low-memory configuration |
+| Strict CSP, no inline script or style | The front end works under `script-src 'self'`; assets are cache-busted by content hash |
+| Git LFS for model weights | Keeps the 438 MB BERT file out of normal Git storage |
+| Non-root container, health checks | Smaller blast radius and platform-friendly readiness |
 
 ## Repository layout
 
 ```text
-ContextSense/
-├── app.py                     # Application factory, routes and response assembly
-├── wsgi.py                    # Waitress entry point
-├── mental_health/             # Registry, inference, safety, telemetry and training utilities
-├── templates/                 # Server-rendered interface
-├── static/                    # CSS and browser-side workflows
-├── tests/                     # API, model, privacy, safety and policy tests
-├── configs/training.json      # Shared training configuration
-├── results/                   # Versioned model bundles
-├── preds/                     # Saved validation predictions
-├── reports/                   # Evaluation reports and confusion matrices
-├── tools/                     # Artifact-packaging utility
+Context_Sense/
+├── app.py                      # Application factory, routes, middleware
+├── wsgi.py                     # Waitress / WSGI entry point
+├── mental_health/              # Registry, text handling, safety, calibration, telemetry, training utilities
+├── templates/                  # base layout, workspace, evaluation, 404
+├── static/                     # CSS, browser-side workflows, favicon, openapi.yaml
+├── tests/                      # API, contract, robustness, frontend, evaluation-pipeline and model tests
+├── configs/training.json       # Shared training configuration
+├── results/                    # Versioned model bundles (weights in Git LFS)
+├── preds/                      # Saved validation predictions
+├── reports/                    # Evaluation, calibration and agreement reports
+├── data.csv                    # Source dataset used for training and evaluation
 ├── evaluate.py                 # Reproducible evaluation entry point
-├── calibrate.py                # Per-model temperature scaling and ECE reports
+├── calibrate.py                # Temperature scaling and ECE reports
 ├── svm.py / lstm.py / bert.py  # Model training entry points
-├── Dockerfile
-├── DEPLOYMENT.md               # Hugging Face Spaces deployment guide
+├── Dockerfile / docker-compose.yml
+├── render.yaml                 # Render Blueprint
+├── DEPLOYMENT.md               # Render deployment guide
+├── MODEL_CARD.md / SECURITY.md
+├── requirements.txt            # Runtime
+├── requirements-train.txt      # Retraining and reports
+├── requirements-dev.txt        # Tests and linting
 └── .github/workflows/ci.yml
 ```
 
@@ -202,7 +236,7 @@ ContextSense/
 
 - Python 3.11 or 3.12
 - Git LFS
-- At least 2 GB RAM when running BERT
+- About 1.5 GB of free RAM to run all three models (SVM alone needs about 0.2 GB)
 
 Clone the repository and download the model weights:
 
@@ -213,15 +247,12 @@ git lfs install
 git lfs pull
 ```
 
-Create an environment and install dependencies:
-
-```bash
-python -m venv .venv
-```
+Create an environment and install the runtime dependencies. The requirements file pulls the CPU-only PyTorch build.
 
 Windows PowerShell:
 
 ```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
@@ -232,6 +263,7 @@ python app.py
 macOS or Linux:
 
 ```bash
+python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
@@ -242,22 +274,24 @@ Open [http://127.0.0.1:5001](http://127.0.0.1:5001).
 
 ## API
 
-All current endpoints use the `/api/v1` prefix. `/healthz` is intentionally small so container platforms can check readiness without loading the full metadata response.
+Endpoints live under `/api/v1`; the full contract is in [`static/openapi.yaml`](static/openapi.yaml) and is also served at `/api/v1/openapi.yaml`. `/healthz` is a small readiness probe for container platforms (200 when at least one model is ready, 503 otherwise).
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Readiness check |
-| `GET` | `/api/v1/health` | Service, model artifact, and runtime status |
-| `GET` | `/api/v1/models` | Model registry metadata |
+| `GET` | `/api/v1/health` | Service, model artifact and runtime status |
+| `GET` | `/api/v1/models` | Model registry metadata and which models are enabled |
 | `GET` | `/api/v1/metrics` | Validation summary |
-| `GET` | `/api/v1/evaluation` | Per-class reports, matrices, audit data, and agreement |
-| `GET` | `/api/v1/monitoring` | Aggregate latency, usage, errors, feedback, and drift indicator |
+| `GET` | `/api/v1/evaluation` | Per-class reports, matrices, calibration, audit data and agreement |
+| `GET` | `/api/v1/monitoring` | Aggregate latency, usage, errors, feedback and drift indicator |
 | `POST` | `/api/v1/predict` | Single prediction |
-| `POST` | `/api/v1/predict/batch` | Batch prediction; maximum 32 statements |
-| `POST` | `/api/v1/compare` | Run SVM, LSTM, and BERT on the same statement |
+| `POST` | `/api/v1/predict/batch` | Batch prediction, maximum 32 statements |
+| `POST` | `/api/v1/compare` | Run SVM, LSTM and BERT on the same statement |
 | `POST` | `/api/v1/conversations` | Create derived-only short-lived context |
 | `GET` / `DELETE` | `/api/v1/conversations/{id}` | Read or delete conversation context |
 | `POST` | `/api/v1/feedback` | Store structured feedback for a request |
+
+Errors share one shape, `{"error": {"code", "message", "field"}}`, with the right status: `401` bad key, `404` unknown model or route, `413` body over 256 KiB, `422` invalid input, `429` rate limited (with `Retry-After`), `503` model disabled or unavailable.
 
 Example request:
 
@@ -267,90 +301,81 @@ curl -X POST http://127.0.0.1:5001/api/v1/predict \
   -d '{"statement":"I feel anxious and cannot stop worrying.","model":"svm"}'
 ```
 
-The response includes the original model label, score type, top three outputs, explanation data, uncertainty state, product-level decision, independent safety result, model version, latency, and request ID.
+Abridged response:
 
 ```json
 {
   "model": "SVM",
-  "model_version": "legacy-svm-v1",
+  "model_version": "svm-v2",
   "label": "Anxiety",
-  "confidence": 0.509,
+  "confidence": 0.8937,
   "confidence_type": "temperature-scaled softmax-normalized decision score (T=0.5, fit to minimize validation ECE; still not a clinical probability)",
   "top_predictions": [
-    {"label": "Anxiety", "score": 0.509},
-    {"label": "Depression", "score": 0.228},
-    {"label": "Suicidal", "score": 0.222}
+    {"label": "Anxiety", "score": 0.8937},
+    {"label": "Suicidal", "score": 0.0743},
+    {"label": "Depression", "score": 0.0252}
   ],
   "explanation": {
     "method": "TF-IDF feature contribution",
     "top_terms": [
-      {"term": "anxious", "contribution": 1.4414},
-      {"term": "worrying", "contribution": 0.7883}
+      {"term": "anxious", "contribution": 1.6386},
+      {"term": "worrying", "contribution": 1.0947}
     ]
   },
+  "uncertainty": {"confidence_band": "high", "abstained": false, "top_two_margin": 0.8194},
   "decision": {
     "status": "prediction_available",
     "presented_label": "Anxiety",
     "model_prediction_preserved": "Anxiety"
   },
-  "uncertainty": {
-    "abstained": false,
-    "confidence_band": "high"
-  },
-  "safety": {
-    "high_risk_language": false
-  }
+  "safety": {"high_risk_language": false},
+  "request_id": "c7bf10a59cdb4e1ab72aa162c31c44fe"
 }
 ```
 
-Values are from the example request above. The excerpt shows the response structure and omits additional fields. LSTM and BERT return the same `explanation` shape via gradient × input token saliency instead of TF-IDF weights.
+The full response also carries `class_scores`, the `understanding` block, `latency_ms` and assistant/conversation state. LSTM and BERT return the same `explanation` shape using token saliency.
 
 ## Configuration
 
-Copy `.env.example` when you need a reference for local or hosted configuration. The application reads environment variables directly.
+The app reads environment variables directly (it does not load a `.env` file); `.env.example` lists every one.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `5000` | HTTP port |
 | `LOG_LEVEL` | `INFO` | Application log level |
-| `CONTEXTSENSE_API_KEY` | unset | Enables `X-API-Key` protection for API routes |
+| `ENABLED_MODELS` | `svm,lstm,bert` | Models this deployment may serve |
+| `PRELOAD_MODELS` | `svm` | Models loaded at start-up; the rest load on first use |
+| `TRUST_PROXY_HOPS` | `0` | Reverse proxies in front of the app, so the real client IP is used for rate limiting |
 | `RATE_LIMIT_PER_MINUTE` | `60` | Per-client fixed-window request limit |
+| `CONTEXTSENSE_API_KEY` | unset | Requires `X-API-Key` on `/api/*` (this also blocks the bundled UI) |
+| `MONITORING_API_KEY` | unset | Bearer token required for `/api/v1/monitoring` |
+| `FEEDBACK_DB` | `instance/feedback.sqlite3` | SQLite feedback store |
 | `OPENROUTER_API_KEY` | unset | Enables the optional response layer |
 | `OPENROUTER_MODEL` | `openrouter/auto` | Requested OpenRouter model or route |
 | `OPENROUTER_TIMEOUT_SECONDS` | `20` | Provider timeout |
-| `PUBLIC_BASE_URL` | local URL | Provider attribution origin |
+| `PUBLIC_BASE_URL` | local URL | Origin used for provider attribution |
 
-Never commit an API key. Use an environment variable or managed secret store and rotate any credential that has appeared in chat, logs, screenshots, or source control.
+Never commit an API key. Use an environment variable or managed secret store and rotate any credential that has appeared in chat, logs, screenshots or source control.
 
-## Optional OpenRouter response layer
+### Optional OpenRouter response layer
 
-Local classification is the default path. When `OPENROUTER_API_KEY` is configured, a user may explicitly opt in to sending the current statement to OpenRouter for supportive wording. The generated response:
+Local classification is the default path. When `OPENROUTER_API_KEY` is set, a user may explicitly opt in to sending the current statement to OpenRouter for supportive wording. The generated reply follows a validated JSON schema, cannot change the local classification or safety result, reports usage to aggregate telemetry, and falls back to the local result on any authentication, credit, rate-limit, network, timeout or schema failure.
 
-- follows a validated JSON schema;
-- cannot change the local classification or safety result;
-- reports provider/model and token usage to aggregate telemetry;
-- falls back to the local result on authentication, credit, rate-limit, network, timeout, or schema failure.
+## Deployment
 
-For Windows local use, `run_secure.ps1` prompts for the key without writing it to a project file.
+The repository ships a Render Blueprint (`render.yaml`) and a step-by-step guide in [DEPLOYMENT.md](DEPLOYMENT.md): plan sizing from measured memory (SVM about 0.16 GB, all three models about 1.15 GB), Git LFS caveats, environment variables, post-deploy checks and troubleshooting.
 
 ## Testing and verification
 
-Install the development dependencies:
-
 ```bash
 pip install -r requirements-dev.txt
-```
-
-Run the same checks used in CI:
-
-```bash
-ruff check app.py mental_health tests tools evaluate.py calibrate.py
+ruff check .
 python -m pip_audit -r requirements.txt
 pytest --cov=mental_health --cov=app --cov-report=term-missing
 python evaluate.py
 ```
 
-The 64-test suite covers request validation, API contracts, real model inference, model provenance, batch limits, abstention, conversation privacy, feedback privacy, safety separation, OpenRouter fallback, legacy route compatibility, and the calibration math itself (softmax temperature scaling, ECE, reliability binning).
+The 140 tests cover request validation, API contracts and error shapes, real model inference, model provenance, batch limits, abstention, text normalization and negation, conversation and feedback privacy, safety separation, OpenRouter fallback, rate limiting, the evaluation pipeline (split reproduction and row-id validation), calibration math, and the front-end contract (no inline script, referenced assets exist, strict CSP).
 
 ## Docker
 
@@ -358,48 +383,39 @@ The 64-test suite covers request validation, API contracts, real model inference
 docker compose up --build
 ```
 
-The container:
-
-- installs CPU-only PyTorch;
-- runs the application with Waitress;
-- uses a non-root user;
-- exposes `/healthz` as its health check;
-- stores feedback data in a named volume;
-- applies a 2 GB memory limit in the Compose configuration.
-
-The application is available at [http://127.0.0.1:5001](http://127.0.0.1:5001).
+The image installs CPU-only PyTorch, runs Waitress as a non-root user, exposes `/healthz` as its health check, keeps feedback data in a named volume, and the Compose file applies a 2 GB memory limit. The app is then at [http://127.0.0.1:5001](http://127.0.0.1:5001).
 
 ## Training
 
-Training parameters shared across scripts are stored in `configs/training.json`.
+Install the training extras, then run the scripts. Shared parameters live in `configs/training.json`.
 
 ```bash
+pip install -r requirements-train.txt
 python svm.py
 python lstm.py
 python bert.py
 python evaluate.py
-python calibrate.py  # optional: fits per-model temperature scaling for honest confidence
+python calibrate.py
 ```
 
-SVM and LSTM can optionally record local MLflow runs when `requirements-mlops.txt` is installed. Training code drops invalid rows, uses a stratified split, fixes random seeds, and saves preprocessing artifacts with the trained model.
+Training drops rows without text, uses a stratified split, fixes random seeds, and saves preprocessing artifacts with each model. SVM and LSTM can record local MLflow runs if `mlflow` is installed.
 
 The source data is the Kaggle [Sentiment Analysis for Mental Health](https://www.kaggle.com/datasets/suchintikasarkar/sentiment-analysis-for-mental-health/data) dataset. Review its provenance and usage terms before redistributing or using it outside this project.
 
 ## Limitations
 
-- The source dataset combines text from multiple public datasets and may contain annotation, platform, demographic, and collection bias.
-- The seven labels mix conditions, states, and a broad `Normal` category; they should not be interpreted as a clinical taxonomy.
-- The validation split is fixed. There is no external, temporal, demographic, or cross-platform validation set.
-- Model scores are not calibrated probabilities.
-- Short, sarcastic, multilingual, indirect, or adversarial text can be misclassified.
+- The dataset combines text from several public sources and may carry annotation, platform, demographic and collection bias.
+- The seven labels mix conditions, states and a broad `Normal` category; they are not a clinical taxonomy.
+- Validation is a fixed in-distribution split. There is no external, temporal, demographic or cross-platform test set.
+- The BERT benchmark is regenerated from the shipped weights, and its split is reconstructed rather than verified (see Evaluation integrity).
+- Calibrated scores track how often a model is right at that confidence on this data; they are not clinical probabilities.
+- Short, sarcastic, multilingual, indirect or adversarial text can be misclassified. Only English and common Hinglish are supported.
 - Class imbalance remains substantial, especially for `Personality disorder` and `Stress`.
 - Phrase-based safety checks can miss indirect risk language and can also produce false positives.
-- The in-process rate limiter, SQLite feedback store, and aggregate telemetry are suitable for a single-instance demonstration, not a horizontally scaled deployment.
+- The in-process rate limiter, SQLite feedback store and telemetry suit a single-instance deployment, not a horizontally scaled one.
 
 See [MODEL_CARD.md](MODEL_CARD.md) for model scope and [SECURITY.md](SECURITY.md) for deployment controls and privacy assumptions.
 
 ## Maintainer
 
-**Nayana** — [github.com/nayana3333](https://github.com/nayana3333)
-
-Contributions and technically specific issue reports are welcome through the [ContextSense repository](https://github.com/nayana3333/Context_Sense).
+**Nayana**: [github.com/nayana3333](https://github.com/nayana3333). Issues are welcome through the [repository](https://github.com/nayana3333/Context_Sense).
