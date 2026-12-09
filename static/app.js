@@ -1,198 +1,234 @@
-const form = document.querySelector('#predictionForm');
-const statementInput = document.querySelector('#statement');
-const modelSelect = document.querySelector('#model');
-const predictBtn = document.querySelector('#predictBtn');
-const resultCard = document.querySelector('#resultCard');
-const errorCard = document.querySelector('#errorCard');
-const crisisCard = document.querySelector('#crisisCard');
-const clarificationCard = document.querySelector('#clarificationCard');
-const characterCount = document.querySelector('#characterCount');
-const assistantToggle = document.querySelector('#useAssistant');
-let sessionId = null;
-let latestRequestId = null;
+/* Single-statement workspace. Depends on common.js (window.CS). */
+(() => {
+  const { escapeHtml, percent, humanize, postJson, getHealth, getMetrics, setBusy, showMessage, hideAll } = window.CS;
 
-const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (character) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
-}[character]));
+  const $ = (selector) => document.querySelector(selector);
+  const form = $('#predictionForm');
+  const statementInput = $('#statement');
+  const modelSelect = $('#model');
+  const predictBtn = $('#predictBtn');
+  const resultCard = $('#resultCard');
+  const errorCard = $('#errorCard');
+  const crisisCard = $('#crisisCard');
+  const clarificationCard = $('#clarificationCard');
+  const assistantToggle = $('#useAssistant');
+  const IDLE_LABEL = 'Analyse text';
 
-function showError(message) {
-  errorCard.textContent = message;
-  errorCard.hidden = false;
-}
+  let sessionId = null;
+  let latestRequestId = null;
 
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error?.message || `Request failed (${response.status})`);
-  return payload;
-}
+  const updateCounter = window.CS.bindCounter(statementInput, $('#characterCount'), 5000);
+  window.CS.bindExamples('[data-example]', statementInput);
+  window.CS.submitOnShortcut(statementInput, form);
 
-async function initialize() {
-  try {
-    const [health, metrics, conversation] = await Promise.all([
-      requestJson('/api/v1/health'),
-      requestJson('/api/v1/metrics'),
-      requestJson('/api/v1/conversations', { method: 'POST' }),
-    ]);
-    sessionId = conversation.session_id;
-    assistantToggle.disabled = !health.assistant?.configured;
-    document.querySelector('#assistantHelp').textContent = health.assistant?.configured
-      ? `Opt in to send this statement to ${health.assistant.provider} (${health.assistant.requested_model}).`
-      : 'OpenRouter is not configured; local inference remains available.';
-    const availableCount = health.models.filter((model) => model.available).length;
-    const status = document.querySelector('#systemStatus');
-    status.classList.toggle('degraded', health.status !== 'healthy');
-    status.innerHTML = `<i></i> ${availableCount}/${health.models.length} models ready`;
+  const bars = (rows) => rows.map((item) => `<div>
+      <span>${escapeHtml(item.label)}</span>
+      <progress max="1" value="${Number(item.score)}" aria-label="${escapeHtml(item.label)} score"></progress>
+      <strong>${percent(item.score)}</strong>
+    </div>`).join('');
 
-    modelSelect.innerHTML = health.models.map((model) => {
-      const suffix = model.available ? '' : ' — unavailable';
-      return `<option value="${model.id}" ${model.available ? '' : 'disabled'}>${escapeHtml(model.name + suffix)}</option>`;
-    }).join('');
-    const firstAvailable = health.models.find((model) => model.available);
-    if (firstAvailable) modelSelect.value = firstAvailable.id;
-    predictBtn.disabled = !firstAvailable;
+  const chip = (text, className = '') => `<span class="${className}">${escapeHtml(text)}</span>`;
 
-    const statusByName = Object.fromEntries(health.models.map((model) => [model.name, model]));
-    document.querySelector('#metricsGrid').innerHTML = metrics.models.map((metric, index) => {
-      const runtime = statusByName[metric.model];
+  function resetOutput() {
+    hideAll(errorCard, crisisCard, clarificationCard, resultCard, $('#assistantPanel'));
+  }
+
+  function renderBenchmarks(metrics, health) {
+    const runtime = Object.fromEntries(health.models.map((model) => [model.name, model]));
+    $('#metricsGrid').innerHTML = metrics.models.map((metric, index) => {
+      const state = runtime[metric.model];
+      const label = state?.enabled === false ? 'benchmark only' : state?.available ? 'runtime ready' : 'unavailable';
       return `<article class="metric ${index === 0 ? 'metric-best' : ''}">
-        <div class="metric-title"><strong>${escapeHtml(metric.model)}</strong><span class="runtime ${runtime?.available ? 'ready' : ''}">${runtime?.available ? 'runtime ready' : 'benchmark only'}</span></div>
+        <div class="metric-title"><strong>${escapeHtml(metric.model)}</strong><span class="runtime ${state?.available ? 'ready' : ''}">${label}</span></div>
         <div class="primary-score"><span>${metric.macro_f1.toFixed(4)}</span><small>macro-F1</small></div>
-        <dl><div><dt>Accuracy</dt><dd>${metric.accuracy.toFixed(4)}</dd></div><div><dt>Kappa</dt><dd>${metric.cohen_kappa.toFixed(4)}</dd></div></dl>
+        <dl><div><dt>Accuracy</dt><dd>${metric.accuracy.toFixed(4)}</dd></div><div><dt>Kappa</dt><dd>${metric.cohen_kappa.toFixed(4)}</dd></div><div><dt>Samples</dt><dd>${metric.samples.toLocaleString()}</dd></div></dl>
       </article>`;
     }).join('');
-  } catch (error) {
-    showError(`Could not load service metadata: ${error.message}`);
   }
-}
 
-statementInput.addEventListener('input', () => {
-  characterCount.textContent = `${statementInput.value.length.toLocaleString()} / 5,000`;
-});
+  async function initialize() {
+    try {
+      const [health, metrics] = await Promise.all([getHealth(), getMetrics()]);
+      const models = window.CS.selectableModels(health);
+      const ready = window.CS.fillModelSelect(modelSelect, models, 'contextsense');
+      predictBtn.disabled = !ready;
+      if (!ready) showMessage(errorCard, 'No model is available right now. Check the API health page for details.');
+      renderBenchmarks(metrics, health);
 
-document.querySelectorAll('[data-example]').forEach((button) => {
-  button.addEventListener('click', () => {
-    statementInput.value = button.dataset.example;
-    characterCount.textContent = `${statementInput.value.length.toLocaleString()} / 5,000`;
-    statementInput.focus();
-  });
-});
+      if (health.assistant?.configured) {
+        $('#assistantConsent').hidden = false;
+        $('#assistantHelp').textContent = `Opt in to send this statement to ${health.assistant.provider} for a short written reply. ${health.assistant.data_notice || ''}`.trim();
+      }
+    } catch (error) {
+      showMessage(errorCard, `Could not load service details: ${error.message}`);
+    }
+    // Conversation memory is optional: a failure must never block classification.
+    try {
+      sessionId = (await postJson('/api/v1/conversations', {})).session_id;
+    } catch {
+      sessionId = null;
+    }
+  }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const statement = statementInput.value.trim();
-  errorCard.hidden = true;
-  crisisCard.hidden = true;
-  clarificationCard.hidden = true;
-  resultCard.hidden = true;
-  document.querySelector('#assistantPanel').hidden = true;
-  if (!statement) return showError('Enter a statement before running inference.');
+  function renderUnderstanding(data) {
+    const understanding = data.understanding || {};
+    const meta = [
+      chip(understanding.language?.name || 'Unknown language'),
+      understanding.intent ? chip(humanize(understanding.intent)) : '',
+      chip(`${data.uncertainty?.confidence_band || 'unknown'} confidence`),
+    ];
+    if (understanding.negation?.detected) meta.push(chip(`negation: ${understanding.negation.cues.join(', ')}`, 'chip-warn'));
+    if (understanding.normalization?.applied) meta.push(chip('Hinglish normalised', 'chip-note'));
+    $('#understandingMeta').innerHTML = meta.join('');
 
-  predictBtn.disabled = true;
-  predictBtn.classList.add('loading');
-  predictBtn.querySelector('span').textContent = 'Running…';
-  try {
-    const data = await requestJson('/api/v1/predict', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const themes = understanding.themes || [];
+    $('#themeList').innerHTML = themes.length
+      ? themes.map((item) => chip(humanize(item.theme))).join('')
+      : chip('No strong theme found', 'empty-term');
+    $('#uncertaintyNote').textContent = data.uncertainty?.message || '';
+
+    if (understanding.clarification?.needed && understanding.clarification.question) {
+      clarificationCard.innerHTML = `<strong>Clarification suggested</strong><p>${escapeHtml(understanding.clarification.question)}</p>`;
+      clarificationCard.hidden = false;
+    }
+  }
+
+  function renderAssistant(data) {
+    const panel = $('#assistantPanel');
+    const assistant = data.assistant || {};
+    if (['available', 'safety_fallback'].includes(assistant.status)) {
+      $('#assistantModel').textContent = assistant.model;
+      $('#assistantSummary').textContent = assistant.summary;
+      $('#assistantResponse').textContent = assistant.supportive_response;
+      $('#assistantSteps').innerHTML = (assistant.suggested_next_steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join('');
+      $('#assistantDisclaimer').textContent = assistant.disclaimer;
+      panel.hidden = false;
+    } else if (assistant.status === 'unavailable') {
+      $('#assistantModel').textContent = 'Fallback';
+      $('#assistantSummary').textContent = assistant.message;
+      $('#assistantResponse').textContent = assistant.fallback;
+      $('#assistantSteps').innerHTML = '';
+      $('#assistantDisclaimer').textContent = '';
+      panel.hidden = false;
+    }
+  }
+
+  function renderExplanation(data) {
+    const explanation = data.explanation || {};
+    $('#explanationMethod').textContent = explanation.method || '';
+    const terms = explanation.top_terms || [];
+    $('#termList').innerHTML = terms.length
+      ? terms.map((item) => {
+        const sign = item.contribution > 0 ? 'term-pos' : 'term-neg';
+        const sources = item.models ? ` title="Seen by ${escapeHtml(item.models.join(', '))}"` : '';
+        return `<span class="term ${sign}"${sources}>${escapeHtml(item.term)} <small>${item.contribution > 0 ? '+' : ''}${item.contribution}</small></span>`;
+      }).join('')
+      : chip('No word-level explanation for this input.', 'empty-term');
+
+    const byModel = $('#byModel');
+    const entries = Object.entries(explanation.by_model || {});
+    byModel.hidden = entries.length === 0;
+    $('#byModelList').innerHTML = entries.map(([name, list]) => `<div><strong>${escapeHtml(name)}</strong><div class="tag-list">${
+      list.length ? list.map((item) => `<span class="term ${item.contribution > 0 ? 'term-pos' : 'term-neg'}">${escapeHtml(item.term)} <small>${item.contribution > 0 ? '+' : ''}${item.contribution}</small></span>`).join('') : chip('—', 'empty-term')
+    }</div></div>`).join('');
+  }
+
+  function renderPolicy(data) {
+    const policy = data.decision_policy;
+    $('#policyPanel').hidden = !policy;
+    if (!policy) return;
+    const unavailable = (policy.unavailable_models || []).length ? ` · unavailable: ${policy.unavailable_models.join(', ')}` : '';
+    const override = policy.transparent_override ? ` · short-text correction applied (${(policy.matched_cues || []).join(', ')})` : '';
+    const policyName = humanize(policy.name);
+    $('#policyName').textContent = `${policyName.charAt(0).toUpperCase()}${policyName.slice(1)}${override}${unavailable}`;
+    $('#constituentList').innerHTML = policy.constituent_predictions
+      .map((item) => `<span><strong>${escapeHtml(item.model)}</strong> ${escapeHtml(item.label)} · ${percent(item.score)}</span>`)
+      .join('');
+  }
+
+  function renderResult(data) {
+    latestRequestId = data.request_id;
+    const abstained = Boolean(data.uncertainty?.abstained) || !data.decision?.presented_label;
+    const shown = data.decision?.presented_label;
+
+    resultCard.classList.toggle('is-abstained', abstained);
+    $('#resultEyebrow').textContent = abstained ? 'No label shown' : 'Model output';
+    $('#resultLabel').textContent = abstained ? 'Needs clarification' : shown;
+    $('#confidenceNote').textContent = abstained
+      ? `The closest guess was “${data.label}”, but the evidence is too thin to show it as a result.`
+      : data.confidence_type;
+    $('#confidenceValue').textContent = percent(data.confidence);
+    $('#confidenceCaption').textContent = abstained ? 'top score' : 'model score';
+
+    renderUnderstanding(data);
+    renderAssistant(data);
+
+    const ranked = Object.entries(data.class_scores || {})
+      .map(([label, score]) => ({ label, score }))
+      .sort((left, right) => right.score - left.score);
+    $('#ranking').innerHTML = bars(data.top_predictions);
+    $('#allRanking').innerHTML = bars(ranked);
+    $('#allScores').open = false;
+    $('#allScores').hidden = ranked.length <= data.top_predictions.length;
+
+    renderExplanation(data);
+    renderPolicy(data);
+
+    $('#resultModel').textContent = `${data.model} · ${data.model_version}`;
+    $('#latency').textContent = `${Math.round(data.latency_ms).toLocaleString()} ms`;
+    $('#requestId').textContent = `ID ${data.request_id.slice(0, 8)}`;
+    $('#feedbackStatus').textContent = '';
+    document.querySelectorAll('#feedbackPanel button').forEach((button) => { button.disabled = false; });
+    resultCard.hidden = false;
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const statement = statementInput.value.trim();
+    resetOutput();
+    if (!statement) {
+      showMessage(errorCard, 'Enter a statement before analysing.');
+      statementInput.focus();
+      return;
+    }
+    setBusy(predictBtn, true, IDLE_LABEL, modelSelect.value === 'contextsense' ? 'Running 3 models…' : 'Analysing…');
+    try {
+      const data = await postJson('/api/v1/predict', {
         statement,
         model: modelSelect.value,
         session_id: sessionId,
         use_assistant: assistantToggle.checked,
-      }),
-    });
-    latestRequestId = data.request_id;
-    document.querySelector('#resultLabel').textContent = data.decision?.presented_label || 'Needs clarification';
-    const percent = Math.round(data.confidence * 100);
-    document.querySelector('#confidenceValue').textContent = `${percent}%`;
-    document.querySelector('#confidenceNote').textContent = data.confidence_type;
-    const understanding = data.understanding || {};
-    document.querySelector('#understandingMeta').innerHTML = [
-      understanding.language?.name,
-      understanding.intent?.replaceAll('_', ' '),
-      `${data.uncertainty?.confidence_band || 'unknown'} confidence`,
-    ].filter(Boolean).map((item) => `<span>${escapeHtml(item)}</span>`).join('');
-    document.querySelector('#themeList').innerHTML = (understanding.themes || []).length
-      ? understanding.themes.map((item) => `<span>${escapeHtml(item.theme.replaceAll('_', ' '))}</span>`).join('')
-      : '<span class="empty-term">No strong theme extracted.</span>';
-    document.querySelector('#uncertaintyNote').textContent = data.uncertainty?.message || '';
-    if (understanding.clarification?.needed) {
-      clarificationCard.innerHTML = `<strong>Clarification suggested</strong><p>${escapeHtml(understanding.clarification.question)}</p>`;
-      clarificationCard.hidden = false;
+      });
+      renderResult(data);
+      const flagged = window.CS.showSafety(crisisCard, data.safety);
+      (flagged ? crisisCard : resultCard).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (!flagged) $('#resultLabel').focus({ preventScroll: true });
+    } catch (error) {
+      showMessage(errorCard, error.message);
+    } finally {
+      setBusy(predictBtn, false, IDLE_LABEL);
+      predictBtn.disabled = modelSelect.disabled;
     }
-    const assistantPanel = document.querySelector('#assistantPanel');
-    if (['available', 'safety_fallback'].includes(data.assistant?.status)) {
-      document.querySelector('#assistantModel').textContent = data.assistant.model;
-      document.querySelector('#assistantSummary').textContent = data.assistant.summary;
-      document.querySelector('#assistantResponse').textContent = data.assistant.supportive_response;
-      document.querySelector('#assistantSteps').innerHTML = (data.assistant.suggested_next_steps || [])
-        .map((step) => `<li>${escapeHtml(step)}</li>`).join('');
-      document.querySelector('#assistantDisclaimer').textContent = data.assistant.disclaimer;
-      assistantPanel.hidden = false;
-    } else if (data.assistant?.status === 'unavailable') {
-      document.querySelector('#assistantModel').textContent = 'Fallback active';
-      document.querySelector('#assistantSummary').textContent = data.assistant.message;
-      document.querySelector('#assistantResponse').textContent = data.assistant.fallback;
-      document.querySelector('#assistantSteps').innerHTML = '';
-      document.querySelector('#assistantDisclaimer').textContent = '';
-      assistantPanel.hidden = false;
-    }
-    document.querySelector('#ranking').innerHTML = data.top_predictions.map((item) => `<div>
-      <span>${escapeHtml(item.label)}</span><progress max="1" value="${Number(item.score)}" aria-label="${escapeHtml(item.label)} score"></progress><strong>${Math.round(item.score * 100)}%</strong>
-    </div>`).join('');
-    document.querySelector('#explanationMethod').textContent = data.explanation.method;
-    const terms = data.explanation.top_terms || [];
-    document.querySelector('#termList').innerHTML = terms.length
-      ? terms.map((item) => `<span>${escapeHtml(item.term)} <small>${item.contribution > 0 ? '+' : ''}${item.contribution}</small></span>`).join('')
-      : '<span class="empty-term">Token-level explanation is not enabled for this model.</span>';
-    const policyPanel = document.querySelector('#policyPanel');
-    if (data.decision_policy) {
-      const readablePolicy = data.decision_policy.name.replaceAll('_', ' ');
-      document.querySelector('#policyName').textContent = `${readablePolicy}${data.decision_policy.transparent_override ? ' · short-text correction applied' : ''}`;
-      document.querySelector('#constituentList').innerHTML = data.decision_policy.constituent_predictions
-        .map((item) => `<span><strong>${escapeHtml(item.model)}</strong> ${escapeHtml(item.label)} · ${Math.round(item.score * 100)}%</span>`)
-        .join('');
-      policyPanel.hidden = false;
-    } else {
-      policyPanel.hidden = true;
-    }
-    document.querySelector('#resultModel').textContent = `${data.model} · ${data.model_version}`;
-    document.querySelector('#latency').textContent = `${data.latency_ms} ms`;
-    document.querySelector('#requestId').textContent = `ID ${data.request_id.slice(0, 8)}`;
-    document.querySelector('#feedbackStatus').textContent = '';
-    document.querySelectorAll('#feedbackPanel button').forEach((button) => { button.disabled = false; });
-    resultCard.hidden = false;
-    resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
 
-    if (data.safety.high_risk_language) {
-      const resources = data.safety.resources.map((resource) => `${escapeHtml(resource.name)}: <strong>${escapeHtml(resource.contact)}</strong>`).join(' · ');
-      crisisCard.innerHTML = `<strong>You deserve immediate human support.</strong><p>${escapeHtml(data.safety.action)}</p><p>${resources}</p>`;
-      crisisCard.hidden = false;
+  $('#clearBtn').addEventListener('click', () => {
+    statementInput.value = '';
+    updateCounter();
+    resetOutput();
+    statementInput.focus();
+  });
+
+  $('#feedbackPanel').addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-helpful]');
+    if (!button || !latestRequestId) return;
+    try {
+      await postJson('/api/v1/feedback', { request_id: latestRequestId, helpful: button.dataset.helpful === 'true' });
+      $('#feedbackStatus').textContent = 'Thanks — only this rating was stored, never your text.';
+      document.querySelectorAll('#feedbackPanel button').forEach((item) => { item.disabled = true; });
+    } catch (error) {
+      $('#feedbackStatus').textContent = error.message;
     }
-  } catch (error) {
-    showError(error.message);
-  } finally {
-    predictBtn.disabled = false;
-    predictBtn.classList.remove('loading');
-    predictBtn.querySelector('span').textContent = 'Run inference';
-  }
-});
+  });
 
-document.querySelector('#feedbackPanel').addEventListener('click', async (event) => {
-  const button = event.target.closest('button[data-helpful]');
-  if (!button || !latestRequestId) return;
-  try {
-    await requestJson('/api/v1/feedback', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ request_id: latestRequestId, helpful: button.dataset.helpful === 'true' }),
-    });
-    document.querySelector('#feedbackStatus').textContent = 'Thank you—only this rating was stored.';
-    document.querySelectorAll('#feedbackPanel button').forEach((item) => { item.disabled = true; });
-  } catch (error) {
-    showError(error.message);
-  }
-});
-
-initialize();
+  initialize();
+})();

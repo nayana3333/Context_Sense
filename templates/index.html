@@ -1,54 +1,36 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Compare SVM, LSTM, and BERT mental-health text classifications." />
-    <title>ContextSense — Text classification workspace</title>
-    <link rel="stylesheet" href="/static/style.css?v=peach-2" />
-  </head>
-  <body>
-    <a class="skip-link" href="#classifier">Skip to classifier</a>
+{% extends "base.html" %}
+{% set active_page = "workspace" %}
+{% block title %}ContextSense — Text classification workspace{% endblock %}
 
-    <header class="site-header">
-      <div class="header-inner">
-        <a class="wordmark" href="/" aria-label="ContextSense home">ContextSense</a>
-        <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/" aria-current="page">Workspace</a>
-          <a href="/evaluation">Evaluation</a>
-        </nav>
-        <span class="system-status" id="systemStatus"><i></i> Checking models</span>
-      </div>
-    </header>
-
-    <main>
+{% block main %}
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
-          <p class="overline">Text classification</p>
-          <h1 id="page-title">Classify one statement or a batch.</h1>
+          <p class="overline">Mental-health text classification</p>
+          <h1 id="page-title">Classify a statement, then see why.</h1>
           <p class="intro-text">
-            Run SVM, LSTM, or BERT on English text. Compare model outputs or export batch results as CSV.
+            Run an SVM, an LSTM, a fine-tuned BERT, or the ContextSense ensemble that combines all three and abstains
+            when the evidence is thin. English text, with basic Hinglish support.
           </p>
         </div>
         <dl class="intro-facts" aria-label="Project facts">
-          <div><dt>Dataset</dt><dd>53,043 texts</dd></div>
-          <div><dt>Classes</dt><dd>7 categories</dd></div>
-          <div><dt>Best macro-F1</dt><dd>0.8106</dd></div>
+          <div><dt>Dataset</dt><dd>{{ "{:,}".format(facts.dataset_rows) }} texts</dd></div>
+          <div><dt>Categories</dt><dd>{{ facts.classes }}</dd></div>
+          <div><dt>Best macro-F1</dt><dd>{{ "%.4f"|format(best.macro_f1) }} · {{ best.model }}</dd></div>
         </dl>
       </section>
 
       <aside class="notice" aria-label="Important information">
         <strong>Educational use only.</strong>
-        <span>ContextSense does not diagnose conditions or replace qualified care. Submitted text is not retained by application telemetry.</span>
+        <span>ContextSense does not diagnose conditions or replace qualified care. Submitted text is not stored; only anonymous counters are kept.</span>
       </aside>
 
-      <nav class="workspace-switcher" aria-label="Workspace mode" role="tablist">
-        <button type="button" role="tab" data-mode="single" aria-controls="singlePanel" aria-selected="true"><strong>Single</strong><small>Detailed classification</small></button>
-        <button type="button" role="tab" data-mode="compare" aria-controls="comparePanel" aria-selected="false" tabindex="-1"><strong>Compare</strong><small>Three models, one input</small></button>
-        <button type="button" role="tab" data-mode="batch" aria-controls="batchPanel" aria-selected="false" tabindex="-1"><strong>Batch</strong><small>Up to 32 statements</small></button>
-      </nav>
+      <div class="workspace-switcher" aria-label="Workspace mode" role="tablist">
+        <button type="button" role="tab" id="tab-single" data-mode="single" aria-controls="singlePanel" aria-selected="true"><strong>Single</strong><small>Detailed classification</small></button>
+        <button type="button" role="tab" id="tab-compare" data-mode="compare" aria-controls="comparePanel" aria-selected="false" tabindex="-1"><strong>Compare</strong><small>Three models, one input</small></button>
+        <button type="button" role="tab" id="tab-batch" data-mode="batch" aria-controls="batchPanel" aria-selected="false" tabindex="-1"><strong>Batch</strong><small>Up to 32 statements</small></button>
+      </div>
 
-      <section class="workspace-panel" id="singlePanel" data-workspace-panel="single" role="tabpanel">
+      <section class="workspace-panel" id="singlePanel" data-workspace-panel="single" role="tabpanel" aria-labelledby="tab-single" tabindex="0">
       <div class="classifier-layout" id="classifier">
         <div class="input-card">
           <header class="section-header">
@@ -62,61 +44,62 @@
           <form id="predictionForm" novalidate>
             <label for="statement">Text to analyse</label>
             <div class="textarea-field">
-              <textarea
-                id="statement"
-                maxlength="5000"
-                placeholder="Describe a feeling or experience in your own words."
-                required
-              ></textarea>
-              <span id="characterCount">0 / 5,000</span>
+              <textarea id="statement" maxlength="5000" placeholder="Describe a feeling or experience in your own words." aria-describedby="characterCount" required></textarea>
+              <span id="characterCount" aria-live="off">0 / 5,000</span>
             </div>
 
-            <div class="examples" aria-label="Example statements">
+            <div class="examples" role="group" aria-label="Example statements">
               <span>Try an example</span>
-              <button type="button" class="example-button" data-example="I have felt overwhelmed by work and unable to focus this week.">Work pressure</button>
-              <button type="button" class="example-button" data-example="I keep worrying at night and cannot fall asleep.">Worry and sleep</button>
-              <button type="button" class="example-button" data-example="I feel fine, but I have been unusually tired lately.">Mixed context</button>
+              <button type="button" class="example-button" data-example="I feel anxious in crowded places and my mind keeps racing.">Anxiety</button>
+              <button type="button" class="example-button" data-example="I feel empty and hopeless, nothing brings me joy anymore and I just want to stay in bed.">Low mood</button>
+              <button type="button" class="example-button" data-example="I am so overwhelmed with assignments and the pressure is getting to me.">Work pressure</button>
+              <button type="button" class="example-button" data-example="Today was a calm and happy day, I finished my work and went for a walk.">Everyday calm</button>
+              <button type="button" class="example-button" data-example="Mujhe bahut ghabrahat hai aur neend nahi aa rahi.">Hinglish</button>
             </div>
 
             <div class="controls-row">
               <div class="select-field">
                 <label for="model">Model</label>
-                <select id="model" aria-describedby="modelHelp">
-                  <option value="svm">Loading models…</option>
+                <select id="model" aria-describedby="modelHelp" disabled>
+                  <option value="">Loading models…</option>
                 </select>
-                <small id="modelHelp">Unavailable models are disabled automatically.</small>
+                <small id="modelHelp">The ensemble combines all three models and may abstain.</small>
               </div>
-              <button type="submit" class="primary-button" id="predictBtn"><span>Analyse text</span><span aria-hidden="true">→</span></button>
+              <div class="button-row">
+                <button type="button" class="secondary-button" id="clearBtn">Clear</button>
+                <button type="submit" class="primary-button" id="predictBtn" disabled><span class="button-label">Analyse text</span><span aria-hidden="true">→</span></button>
+              </div>
             </div>
+            <p class="shortcut-hint">Tip: press Ctrl/⌘ + Enter to analyse.</p>
 
-            <label class="assistant-consent" for="useAssistant">
-              <input type="checkbox" id="useAssistant" disabled />
+            <label class="assistant-consent" for="useAssistant" id="assistantConsent" hidden>
+              <input type="checkbox" id="useAssistant" />
               <span>
-                <strong>Add a supportive OpenRouter response</strong>
-                <small id="assistantHelp">Checking configuration…</small>
+                <strong>Add a supportive written response</strong>
+                <small id="assistantHelp"></small>
               </span>
             </label>
           </form>
 
-          <div class="message error" id="errorCard" role="alert" hidden></div>
           <div class="message crisis" id="crisisCard" role="alert" hidden></div>
+          <div class="message error" id="errorCard" role="alert" hidden></div>
           <div class="message clarification" id="clarificationCard" role="status" hidden></div>
 
-          <article class="result-card" id="resultCard" aria-live="polite" hidden>
-            <header class="result-summary">
+          <article class="result-card" id="resultCard" aria-live="polite" aria-labelledby="resultLabel" hidden>
+            <header class="result-summary" id="resultSummary">
               <div>
-                <p class="result-eyebrow">Model output</p>
-                <h3 id="resultLabel"></h3>
+                <p class="result-eyebrow" id="resultEyebrow">Model output</p>
+                <h3 id="resultLabel" tabindex="-1"></h3>
                 <p class="confidence-note" id="confidenceNote"></p>
               </div>
-              <div class="score-block" id="confidenceRing">
+              <div class="score-block">
                 <strong id="confidenceValue"></strong>
-                <span>model score</span>
+                <span id="confidenceCaption">model score</span>
               </div>
             </header>
 
-            <section class="result-section understanding-panel">
-              <h4>Input analysis</h4>
+            <section class="result-section understanding-panel" aria-labelledby="analysisHeading">
+              <h4 id="analysisHeading">Input analysis</h4>
               <div class="understanding-meta" id="understandingMeta"></div>
               <div class="tag-list" id="themeList"></div>
               <p id="uncertaintyNote"></p>
@@ -130,19 +113,28 @@
               <p class="assistant-disclaimer" id="assistantDisclaimer"></p>
             </section>
 
-            <section class="result-section">
-              <div class="subsection-heading"><h4>Top model scores</h4><span>Not calibrated probabilities</span></div>
+            <section class="result-section" aria-labelledby="scoresHeading">
+              <div class="subsection-heading"><h4 id="scoresHeading">Category scores</h4><span id="scoresNote">Model scores, not clinical probabilities</span></div>
               <div class="ranking" id="ranking"></div>
+              <details class="all-scores" id="allScores">
+                <summary>Show all seven scores</summary>
+                <div class="ranking" id="allRanking"></div>
+              </details>
             </section>
 
-            <section class="result-section explanation">
-              <h4>Score contributors</h4>
+            <section class="result-section explanation" aria-labelledby="explanationHeading">
+              <h4 id="explanationHeading">Words that moved the score</h4>
               <p id="explanationMethod"></p>
+              <p class="term-legend"><span class="term term-pos">toward</span> pushes toward the predicted category <span class="term term-neg">away</span> pushes against it</p>
               <div class="tag-list" id="termList"></div>
+              <details class="all-scores" id="byModel" hidden>
+                <summary>Per-model breakdown</summary>
+                <div class="by-model" id="byModelList"></div>
+              </details>
             </section>
 
-            <section class="result-section policy-panel" id="policyPanel" hidden>
-              <h4>Decision method</h4>
+            <section class="result-section policy-panel" id="policyPanel" aria-labelledby="policyHeading" hidden>
+              <h4 id="policyHeading">How the ensemble decided</h4>
               <p id="policyName"></p>
               <div class="constituent-list" id="constituentList"></div>
             </section>
@@ -155,7 +147,7 @@
               <span>Was this useful?</span>
               <button type="button" data-helpful="true">Yes</button>
               <button type="button" data-helpful="false">No</button>
-              <small id="feedbackStatus"></small>
+              <small id="feedbackStatus" role="status"></small>
             </div>
           </article>
         </div>
@@ -163,8 +155,8 @@
         <aside class="model-card" id="benchmarks">
           <p class="overline">Validation benchmark</p>
           <h2>Model results</h2>
-          <p class="section-copy">All models use the same 70/30 split and random seed. Macro-F1 is emphasised because the classes are imbalanced.</p>
-          <div id="metricsGrid" class="metrics-grid" aria-live="polite"></div>
+          <p class="section-copy">Scored on held-out validation text. Macro-F1 is emphasised because the seven classes are imbalanced.</p>
+          <div id="metricsGrid" class="metrics-grid" aria-live="polite"><p class="section-copy">Loading benchmark…</p></div>
           <details class="label-glossary">
             <summary>What the seven labels mean</summary>
             <p class="glossary-intro">These are dataset categories, not clinical conclusions.</p>
@@ -175,61 +167,63 @@
               <div><dt>Normal</dt><dd>The dataset label for text not assigned to the other six categories.</dd></div>
               <div><dt>Personality disorder</dt><dd>Text referring to personality-disorder labels or related experiences.</dd></div>
               <div><dt>Stress</dt><dd>Text expressing pressure, overload, deadlines, or burnout.</dd></div>
-              <div><dt>Suicidal</dt><dd>Text referring to suicidal thoughts or self-harm. Safety checks are handled separately.</dd></div>
+              <div><dt>Suicidal</dt><dd>Text referring to suicidal thoughts or self-harm. Safety checks run separately from the models.</dd></div>
             </dl>
           </details>
         </aside>
       </div>
       </section>
 
-      <section class="workspace-panel" id="comparePanel" data-workspace-panel="compare" role="tabpanel" hidden>
-        <div class="mode-heading"><div><p class="overline">Model comparison</p><h2>Compare SVM, LSTM, and BERT.</h2></div><p>Each model receives the same statement.</p></div>
+      <section class="workspace-panel" id="comparePanel" data-workspace-panel="compare" role="tabpanel" aria-labelledby="tab-compare" tabindex="0" hidden>
+        <div class="mode-heading"><div><p class="overline">Model comparison</p><h2>Compare SVM, LSTM, and BERT.</h2></div><p>Each model receives exactly the same statement, so any disagreement comes from the models themselves.</p></div>
         <form class="compare-form" id="compareForm" novalidate>
-          <div class="section-header"><div><h3>Text to compare</h3><p class="section-copy">SVM, LSTM, and BERT receive exactly the same input.</p></div><span class="privacy-note">Not stored</span></div>
+          <div class="section-header"><div><h3>Text to compare</h3></div><span class="privacy-note">Not stored</span></div>
           <label for="compareStatement">English statement</label>
-          <div class="textarea-field"><textarea id="compareStatement" maxlength="5000" placeholder="Describe a feeling or experience in your own words." required></textarea><span id="compareCount">0 / 5,000</span></div>
-          <div class="examples" aria-label="Comparison examples"><span>Try an example</span><button type="button" class="example-button" data-compare-example="I keep worrying about small things and cannot sleep at night.">Worry and sleep</button><button type="button" class="example-button" data-compare-example="Deadlines have made me feel overwhelmed and unable to focus.">Work pressure</button></div>
-          <button type="submit" class="primary-button compare-button" id="compareButton"><span>Compare all models</span><span aria-hidden="true">→</span></button>
+          <div class="textarea-field"><textarea id="compareStatement" maxlength="5000" placeholder="Describe a feeling or experience in your own words." aria-describedby="compareCount" required></textarea><span id="compareCount">0 / 5,000</span></div>
+          <div class="examples" role="group" aria-label="Comparison examples"><span>Try an example</span>
+            <button type="button" class="example-button" data-compare-example="I am so overwhelmed with assignments and the pressure is getting to me.">Models disagree</button>
+            <button type="button" class="example-button" data-compare-example="I feel anxious in crowded places and my mind keeps racing.">Models agree</button>
+            <button type="button" class="example-button" data-compare-example="Had a great weekend with friends, feeling relaxed and looking forward to the week.">Everyday calm</button>
+          </div>
+          <button type="submit" class="primary-button compare-button" id="compareButton"><span class="button-label">Compare all models</span><span aria-hidden="true">→</span></button>
         </form>
+        <div class="message crisis" id="compareCrisis" role="alert" hidden></div>
         <div class="message error" id="compareError" role="alert" hidden></div>
         <section class="compare-results" id="compareResults" aria-live="polite" hidden>
           <header class="consensus-card"><div><p class="result-eyebrow">Model agreement</p><h2 id="consensusTitle"></h2><p id="consensusText"></p></div><div class="consensus-count"><strong id="consensusCount"></strong><span>models matched</span></div></header>
+          <div class="message warning" id="compareFailures" hidden></div>
           <div class="comparison-cards" id="comparisonCards"></div>
-          <footer class="compare-meta"><span id="compareLatency"></span><span>Scores are not calibrated probabilities.</span></footer>
+          <footer class="compare-meta"><span id="compareLatency"></span><span>Scores are model outputs, not calibrated probabilities.</span></footer>
         </section>
       </section>
 
-      <section class="workspace-panel" id="batchPanel" data-workspace-panel="batch" role="tabpanel" hidden>
-        <div class="mode-heading"><div><p class="overline">Batch classification</p><h2>Classify up to 32 statements.</h2></div><p>Select a model, then export the results as CSV.</p></div>
+      <section class="workspace-panel" id="batchPanel" data-workspace-panel="batch" role="tabpanel" aria-labelledby="tab-batch" tabindex="0" hidden>
+        <div class="mode-heading"><div><p class="overline">Batch classification</p><h2>Classify up to 32 statements.</h2></div><p>Choose a model, then export the results as CSV.</p></div>
         <form class="batch-form" id="batchForm" novalidate>
-          <div class="section-header"><div><h3>Statements</h3><p class="section-copy">Paste one statement per line or import a file.</p></div><span class="privacy-note">Not retained</span></div>
+          <div class="section-header"><div><h3>Statements</h3><p class="section-copy">Paste one statement per line or import a file.</p></div><span class="privacy-note">Not stored</span></div>
           <label for="batchStatements">One statement per line</label>
-          <div class="textarea-field"><textarea id="batchStatements" maxlength="64000" placeholder="I keep worrying and cannot sleep.&#10;Deadlines have made me feel overwhelmed.&#10;I feel calm and focused today." required></textarea><span id="batchCount">0 / 32 rows</span></div>
-          <div class="batch-import-row"><label class="file-button" for="batchFile">Import TXT or CSV<input id="batchFile" type="file" accept=".txt,.csv,text/plain,text/csv" /></label><small>For CSV files, the first column is used. A “text” or “statement” header is skipped.</small></div>
+          <div class="textarea-field"><textarea id="batchStatements" maxlength="160000" placeholder="I keep worrying and cannot sleep.&#10;Deadlines have made me feel overwhelmed.&#10;I feel calm and focused today." aria-describedby="batchCount" required></textarea><span id="batchCount">0 / 32 rows</span></div>
+          <div class="batch-import-row"><label class="file-button" for="batchFile">Import TXT or CSV<input id="batchFile" type="file" accept=".txt,.csv,text/plain,text/csv" /></label><small>For CSV files, the first column is used. A “text” or “statement” header row is skipped.</small></div>
           <div class="controls-row batch-controls">
-            <div class="select-field"><label for="batchModel">Model</label><select id="batchModel"><option value="bert">BERT — best validation performance</option><option value="svm">SVM — fastest baseline</option><option value="lstm">LSTM</option></select><small id="batchModelHelp">BERT: 0.8360 accuracy · 0.8106 macro-F1.</small></div>
-            <button type="submit" class="primary-button" id="batchButton"><span>Run batch</span><span aria-hidden="true">→</span></button>
+            <div class="select-field"><label for="batchModel">Model</label><select id="batchModel" aria-describedby="batchModelHelp" disabled><option value="">Loading models…</option></select><small id="batchModelHelp"></small></div>
+            <button type="submit" class="primary-button" id="batchButton" disabled><span class="button-label">Run batch</span><span aria-hidden="true">→</span></button>
           </div>
         </form>
+        <div class="message crisis" id="batchCrisis" role="alert" hidden></div>
         <div class="message error" id="batchError" role="alert" hidden></div>
         <section class="batch-results" id="batchResults" aria-live="polite" hidden>
           <header class="lab-section-head"><div><p class="overline">Run summary</p><h2 id="batchResultTitle">Batch results</h2></div><button type="button" class="secondary-button" id="downloadBatch">Export CSV</button></header>
           <div class="batch-summary" id="batchSummary"></div>
           <div class="distribution-panel"><h3>Category distribution</h3><div id="batchDistribution"></div></div>
-          <div class="table-scroll"><table class="evaluation-table batch-table"><thead><tr><th>#</th><th>Statement</th><th>Result</th><th>Score</th><th>Alternative</th><th>Band</th><th>Latency</th></tr></thead><tbody id="batchRows"></tbody></table></div>
-          <p class="table-note">Scores are model outputs, not calibrated probabilities. CSV export is generated in your browser.</p>
+          <div class="table-scroll"><table class="evaluation-table batch-table"><caption class="sr-only">Batch classification results</caption><thead><tr><th scope="col">#</th><th scope="col">Statement</th><th scope="col">Result</th><th scope="col">Score</th><th scope="col">Alternative</th><th scope="col">Band</th><th scope="col">Latency</th></tr></thead><tbody id="batchRows"></tbody></table></div>
+          <p class="table-note">Scores are model outputs, not calibrated probabilities. “Needs clarification” means the system abstained rather than guess. The CSV is generated in your browser.</p>
         </section>
       </section>
-    </main>
+{% endblock %}
 
-    <footer class="site-footer">
-      <span>ContextSense</span>
-      <div><a href="/evaluation">Evaluation</a><a href="/api/v1/health">API health</a></div>
-    </footer>
-
-    <script src="/static/app.js?v=ui-3" defer></script>
-    <script src="/static/compare.js?v=ui-3" defer></script>
-    <script src="/static/batch.js?v=ui-3" defer></script>
-    <script src="/static/workspace.js?v=ui-3" defer></script>
-  </body>
-</html>
+{% block scripts %}
+    <script src="/static/app.js?v={{ asset_version }}" defer></script>
+    <script src="/static/compare.js?v={{ asset_version }}" defer></script>
+    <script src="/static/batch.js?v={{ asset_version }}" defer></script>
+    <script src="/static/workspace.js?v={{ asset_version }}" defer></script>
+{% endblock %}

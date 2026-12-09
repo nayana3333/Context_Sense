@@ -1,151 +1,182 @@
-const batchForm = document.querySelector('#batchForm');
-const batchStatements = document.querySelector('#batchStatements');
-const batchModel = document.querySelector('#batchModel');
-const batchButton = document.querySelector('#batchButton');
-const batchError = document.querySelector('#batchError');
-const batchResults = document.querySelector('#batchResults');
-let latestBatch = null;
-let latestStatements = [];
+/* Batch mode: classify up to 32 statements and export the results. Depends on common.js (window.CS). */
+(() => {
+  const { escapeHtml, percent, postJson, getHealth, getMetrics, setBusy, showMessage, hideAll } = window.CS;
+  const $ = (selector) => document.querySelector(selector);
+  const MAX_ROWS = 32;
+  const IDLE_LABEL = 'Run batch';
 
-const escapeBatchHtml = (value) => String(value).replace(/[&<>'"]/g, (character) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
-}[character]));
-const asPercent = (value) => `${Math.round(Number(value) * 100)}%`;
-const lines = () => batchStatements.value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  const form = $('#batchForm');
+  const statements = $('#batchStatements');
+  const modelSelect = $('#batchModel');
+  const button = $('#batchButton');
+  const errorBox = $('#batchError');
+  const crisisBox = $('#batchCrisis');
+  const results = $('#batchResults');
 
-function updateBatchCount() {
-  const count = lines().length;
-  const counter = document.querySelector('#batchCount');
-  counter.textContent = `${count} / 32 rows`;
-  counter.classList.toggle('over-limit', count > 32);
-}
+  let latestBatch = null;
+  let latestStatements = [];
+  let benchmarks = {};
 
-batchStatements.addEventListener('input', updateBatchCount);
-batchModel.addEventListener('change', () => {
-  const notes = {
-    bert: 'BERT: 0.8360 accuracy · 0.8106 macro-F1.',
-    svm: 'SVM: 0.7699 accuracy · 0.7306 macro-F1.',
-    lstm: 'LSTM: 0.7548 accuracy · 0.7057 macro-F1.',
-  };
-  document.querySelector('#batchModelHelp').textContent = notes[batchModel.value];
-});
+  const rows = () => statements.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
-function parseFirstCsvColumn(source) {
-  const rows = [];
-  let cell = '';
-  let quoted = false;
-  for (let index = 0; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === '"' && quoted && source[index + 1] === '"') { cell += '"'; index += 1; }
-    else if (character === '"') quoted = !quoted;
-    else if ((character === ',' || character === '\n' || character === '\r') && !quoted) {
-      if (character === ',') {
-        if (cell.trim()) rows.push(cell.trim());
-        cell = '';
-        while (index < source.length && source[index] !== '\n' && source[index] !== '\r') index += 1;
-        if (source[index] === '\r' && source[index + 1] === '\n') index += 1;
-      } else {
-        if (cell.trim()) rows.push(cell.trim());
-        cell = '';
-        if (character === '\r' && source[index + 1] === '\n') index += 1;
-      }
-    } else cell += character;
+  function updateCount() {
+    const count = rows().length;
+    const counter = $('#batchCount');
+    counter.textContent = `${count} / ${MAX_ROWS} rows`;
+    counter.classList.toggle('over-limit', count > MAX_ROWS);
   }
-  if (cell.trim()) rows.push(cell.trim());
-  if (rows.length && ['text', 'statement'].includes(rows[0].toLowerCase())) rows.shift();
-  return rows;
-}
+  statements.addEventListener('input', updateCount);
+  updateCount();
 
-document.querySelector('#batchFile').addEventListener('change', async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const source = await file.text();
-  const imported = file.name.toLowerCase().endsWith('.csv')
-    ? parseFirstCsvColumn(source)
-    : source.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-  batchStatements.value = imported.slice(0, 32).join('\n');
-  updateBatchCount();
-  if (imported.length > 32) {
-    batchError.textContent = `Imported ${imported.length} rows; only the first 32 were added.`;
-    batchError.hidden = false;
+  function describeModel() {
+    const metric = benchmarks[modelSelect.value];
+    $('#batchModelHelp').textContent = metric
+      ? `Validation: ${metric.accuracy.toFixed(4)} accuracy · ${metric.macro_f1.toFixed(4)} macro-F1.`
+      : modelSelect.value === 'contextsense' ? 'Ensemble of all three models; abstains on thin evidence.' : '';
   }
-});
+  modelSelect.addEventListener('change', describeModel);
 
-function renderBatch(data, statements) {
-  latestBatch = data;
-  latestStatements = statements;
-  document.querySelector('#batchResultTitle').textContent = `${data.count} statements · ${data.model}`;
-  const summary = data.summary;
-  document.querySelector('#batchSummary').innerHTML = [
-    ['Rows analysed', data.count],
-    ['Average score', asPercent(summary.average_confidence)],
-    ['Needs clarification', summary.abstained],
-    ['Average latency', `${Number(summary.average_latency_ms).toLocaleString()} ms`],
-  ].map(([label, value]) => `<article><span>${escapeBatchHtml(label)}</span><strong>${escapeBatchHtml(value)}</strong></article>`).join('');
-  document.querySelector('#batchDistribution').innerHTML = Object.entries(summary.label_distribution)
-    .sort((left, right) => right[1] - left[1])
-    .map(([label, count]) => `<span><strong>${escapeBatchHtml(label)}</strong>${count}</span>`).join('');
-  document.querySelector('#batchRows').innerHTML = data.results.map((result, index) => {
-    const alternative = result.top_predictions.find((item) => item.label !== result.label);
-    const shownLabel = result.decision?.presented_label || 'Needs clarification';
-    return `<tr><td>${index + 1}</td><td class="batch-statement" title="${escapeBatchHtml(statements[index])}">${escapeBatchHtml(statements[index])}</td><td><strong>${escapeBatchHtml(shownLabel)}</strong></td><td>${asPercent(result.confidence)}</td><td>${alternative ? `${escapeBatchHtml(alternative.label)} · ${asPercent(alternative.score)}` : '—'}</td><td>${escapeBatchHtml(result.uncertainty.confidence_band)}</td><td>${Number(result.latency_ms).toLocaleString()} ms</td></tr>`;
-  }).join('');
-  batchResults.hidden = false;
-  batchResults.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-batchForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const statements = lines();
-  batchError.hidden = true;
-  batchResults.hidden = true;
-  if (!statements.length || statements.length > 32) {
-    batchError.textContent = statements.length ? 'Use no more than 32 non-empty rows.' : 'Add at least one statement.';
-    batchError.hidden = false;
-    return;
+  /** First column of a CSV, honouring quoted cells, escaped quotes and embedded newlines. */
+  function firstCsvColumn(source) {
+    const text = source.replace(/^﻿/, '');
+    const column = [];
+    let cell = '';
+    let quoted = false;
+    let firstCell = true;
+    const endRow = () => { if (cell.trim()) column.push(cell.trim()); cell = ''; firstCell = true; };
+    for (let index = 0; index < text.length; index += 1) {
+      const character = text[index];
+      if (quoted) {
+        if (character === '"' && text[index + 1] === '"') { if (firstCell) cell += '"'; index += 1; }
+        else if (character === '"') quoted = false;
+        else if (firstCell) cell += character;
+      } else if (character === '"') quoted = true;
+      else if (character === ',') { if (firstCell) firstCell = false; }
+      else if (character === '\n' || character === '\r') {
+        if (character === '\r' && text[index + 1] === '\n') index += 1;
+        endRow();
+      } else if (firstCell) cell += character;
+    }
+    endRow();
+    if (column.length && ['text', 'statement'].includes(column[0].toLowerCase())) column.shift();
+    return column;
   }
-  batchButton.disabled = true;
-  batchButton.classList.add('loading');
-  batchButton.querySelector('span').textContent = 'Analysing…';
-  try {
-    const response = await fetch('/api/v1/predict/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statements, model: batchModel.value }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || `Request failed (${response.status})`);
-    renderBatch(data, statements);
-  } catch (error) {
-    batchError.textContent = error.message;
-    batchError.hidden = false;
-  } finally {
-    batchButton.disabled = false;
-    batchButton.classList.remove('loading');
-    batchButton.querySelector('span').textContent = 'Run batch';
-  }
-});
 
-function csvCell(value) {
-  let safe = String(value ?? '');
-  if (/^[=+\-@]/.test(safe)) safe = `'${safe}`;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
-document.querySelector('#downloadBatch').addEventListener('click', () => {
-  if (!latestBatch) return;
-  const header = ['row', 'statement', 'model', 'label', 'score', 'alternative', 'alternative_score', 'confidence_band', 'abstained', 'latency_ms'];
-  const rows = latestBatch.results.map((result, index) => {
-    const alternative = result.top_predictions.find((item) => item.label !== result.label) || {};
-    return [index + 1, latestStatements[index], result.model, result.label, result.confidence, alternative.label, alternative.score, result.uncertainty.confidence_band, result.uncertainty.abstained, result.latency_ms];
+  $('#batchFile').addEventListener('change', async (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    hideAll(errorBox);
+    if (!file) return;
+    if (file.size > 400000) { showMessage(errorBox, 'That file is larger than 400 KB. Import a smaller file.'); return; }
+    const source = await file.text();
+    const imported = file.name.toLowerCase().endsWith('.csv')
+      ? firstCsvColumn(source)
+      : source.replace(/^﻿/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (!imported.length) { showMessage(errorBox, 'No statements were found in that file.'); return; }
+    statements.value = imported.slice(0, MAX_ROWS).join('\n');
+    updateCount();
+    if (imported.length > MAX_ROWS) showMessage(errorBox, `The file has ${imported.length} rows; only the first ${MAX_ROWS} were imported.`);
   });
-  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `contextsense-batch-${batchModel.value}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-});
 
-fetch('/api/v1/health').then((response) => response.json()).then((health) => {
-  const available = Object.fromEntries(health.models.map((model) => [model.id, model.available]));
-  [...batchModel.options].forEach((option) => { option.disabled = !available[option.value]; });
-  if (!available.bert) batchModel.value = available.svm ? 'svm' : 'lstm';
-});
+  const shownLabel = (result) => result.decision?.presented_label || null;
+
+  function render(data, submitted) {
+    latestBatch = data;
+    latestStatements = submitted;
+    const summary = data.summary;
+    const labelled = data.count - summary.abstained;
+    $('#batchResultTitle').textContent = `${data.count} statement${data.count === 1 ? '' : 's'} · ${data.model}`;
+    $('#batchSummary').innerHTML = [
+      ['Labelled', `${labelled} of ${data.count}`],
+      ['Needs clarification', summary.abstained],
+      ['Average score', summary.average_confidence === null ? '—' : percent(summary.average_confidence)],
+      ['Average latency', `${Math.round(summary.average_latency_ms).toLocaleString()} ms`],
+    ].map(([label, value]) => `<article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`).join('');
+
+    const distribution = Object.entries(summary.label_distribution).sort((left, right) => right[1] - left[1]);
+    $('#batchDistribution').innerHTML = distribution.length
+      ? distribution.map(([label, count]) => `<span><strong>${escapeHtml(label)}</strong>${count}</span>`).join('')
+      : '<span class="empty-term">No statement received a label.</span>';
+
+    $('#batchRows').innerHTML = data.results.map((result, index) => {
+      const alternative = result.top_predictions.find((item) => item.label !== result.label);
+      const shown = shownLabel(result);
+      const flagged = result.safety?.high_risk_language;
+      return `<tr class="${flagged ? 'row-flagged' : ''}">
+        <td>${index + 1}</td>
+        <td class="batch-statement" title="${escapeHtml(submitted[index])}">${escapeHtml(submitted[index])}</td>
+        <td>${shown ? `<strong>${escapeHtml(shown)}</strong>` : `<span class="muted">Needs clarification</span>`}${flagged ? ' <span class="flag" title="Safety language detected">⚠ safety</span>' : ''}</td>
+        <td>${percent(result.confidence)}</td>
+        <td>${alternative ? `${escapeHtml(alternative.label)} · ${percent(alternative.score)}` : '—'}</td>
+        <td>${escapeHtml(result.uncertainty.confidence_band)}</td>
+        <td>${Math.round(result.latency_ms).toLocaleString()} ms</td>
+      </tr>`;
+    }).join('');
+    results.hidden = false;
+
+    if (summary.high_risk_flags) {
+      const first = data.results.find((result) => result.safety?.high_risk_language);
+      window.CS.showSafety(crisisBox, first.safety, `${summary.high_risk_flags} statement${summary.high_risk_flags === 1 ? '' : 's'} contained language about harm.`);
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitted = rows();
+    hideAll(errorBox, crisisBox, results);
+    if (!submitted.length) { showMessage(errorBox, 'Add at least one statement.'); statements.focus(); return; }
+    if (submitted.length > MAX_ROWS) { showMessage(errorBox, `Use no more than ${MAX_ROWS} non-empty rows (you have ${submitted.length}).`); return; }
+    setBusy(button, true, IDLE_LABEL, 'Analysing…');
+    try {
+      const data = await postJson('/api/v1/predict/batch', { statements: submitted, model: modelSelect.value });
+      render(data, submitted);
+      (data.summary.high_risk_flags ? crisisBox : results).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      showMessage(errorBox, error.message);
+    } finally {
+      setBusy(button, false, IDLE_LABEL);
+      button.disabled = modelSelect.disabled;
+    }
+  });
+
+  /** Spreadsheet apps execute cells that start with = + - @ ; prefix them so imported text stays text. */
+  function csvCell(value) {
+    let safe = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(safe)) safe = `'${safe}`;
+    return `"${safe.replaceAll('"', '""')}"`;
+  }
+
+  $('#downloadBatch').addEventListener('click', () => {
+    if (!latestBatch) return;
+    const header = ['row', 'statement', 'model', 'label', 'top_guess', 'score', 'alternative', 'alternative_score', 'confidence_band', 'needs_clarification', 'safety_language', 'latency_ms'];
+    const body = latestBatch.results.map((result, index) => {
+      const alternative = result.top_predictions.find((item) => item.label !== result.label) || {};
+      return [
+        index + 1, latestStatements[index], result.model, shownLabel(result) ?? '', result.label, result.confidence,
+        alternative.label ?? '', alternative.score ?? '', result.uncertainty.confidence_band,
+        Boolean(result.uncertainty.abstained), Boolean(result.safety?.high_risk_language), result.latency_ms,
+      ];
+    });
+    const csv = [header, ...body].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `contextsense-batch-${latestBatch.model.toLowerCase()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  (async () => {
+    try {
+      const [health, metrics] = await Promise.all([getHealth(), getMetrics()]);
+      benchmarks = Object.fromEntries(metrics.models.map((metric) => [metric.model.toLowerCase(), metric]));
+      const models = window.CS.selectableModels(health);
+      const ready = window.CS.fillModelSelect(modelSelect, models, 'bert');
+      button.disabled = !ready;
+      describeModel();
+      if (!ready) showMessage(errorBox, 'No model is available right now.');
+    } catch (error) {
+      showMessage(errorBox, `Could not load models: ${error.message}`);
+    }
+  })();
+})();
