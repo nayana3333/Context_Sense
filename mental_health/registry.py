@@ -440,7 +440,7 @@ class ModelRegistry:
         probabilities = probabilities / probabilities.sum()
 
         hint = short_text_semantic_hint(text)
-        policy_applied = "weighted_model_ensemble"
+        policy_applied = "mean_probability_ensemble"
         matched_cues: list[str] = []
         merged_terms, by_model = _merge_explanations(outputs)
         explanation_terms = merged_terms
