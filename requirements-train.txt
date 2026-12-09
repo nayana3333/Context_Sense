@@ -1,0 +1,9 @@
+# Everything needed to retrain the models and rebuild the reports (svm.py, lstm.py, bert.py,
+# calibrate.py, evaluate.py). Not needed to serve the app.
+-r requirements.txt
+
+pandas==2.2.3
+accelerate==1.14.0
+
+# Optional experiment tracking; training_utils.mlflow_run() is a no-op when it is absent.
+# pip install mlflow==3.1.1

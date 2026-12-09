@@ -7,7 +7,10 @@ services:
     environment:
       LOG_LEVEL: INFO
       RATE_LIMIT_PER_MINUTE: 60
-      # Set CONTEXTSENSE_API_KEY in production and send it as X-API-Key.
+      ENABLED_MODELS: svm,lstm,bert
+      PRELOAD_MODELS: svm
+      # CONTEXTSENSE_API_KEY locks the API behind X-API-Key and therefore also the bundled UI.
+      # MONITORING_API_KEY: change-me   # protects /api/v1/monitoring (Bearer token)
     volumes:
       - contextsense-data:/app/instance
     restart: unless-stopped

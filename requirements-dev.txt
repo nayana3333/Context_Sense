@@ -1,4 +1,6 @@
--r requirements.txt
+# Test / lint tooling (also pulls in the training requirements for the evaluation tests).
+-r requirements-train.txt
+
 pytest==8.4.1
 pytest-cov==6.2.1
 ruff==0.12.0

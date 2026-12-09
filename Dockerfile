@@ -2,15 +2,20 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    TOKENIZERS_PARALLELISM=false \
     PORT=5000
 
 WORKDIR /app
 
-RUN useradd --create-home --uid 10001 appuser
-RUN mkdir -p /app/instance && chown appuser:appuser /app/instance
-COPY requirements-docker.txt .
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.13.0 \
-    && pip install --no-cache-dir -r requirements-docker.txt
+# Dependencies first so this layer is cached until requirements.txt changes.
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app/instance \
+    && chown appuser:appuser /app/instance
 
 COPY app.py wsgi.py ./
 COPY mental_health ./mental_health

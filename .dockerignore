@@ -13,7 +13,8 @@ htmlcov
 instance
 logs
 mlruns
+training_output
 tests
-mental_health.csv
+docs
 data.csv
 *.ipynb
