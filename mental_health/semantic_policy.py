@@ -2,11 +2,17 @@
 
 The guardrail is intentionally narrow. It does not alter any individual model's
 output; it is used only by the explicitly named ContextSense recommended policy.
+
+It abstains whenever it is not certain: ambiguous cues, long text, or a *negated* cue
+("I am not happy" must not be forced to Normal). Abstaining hands the decision back to
+the model ensemble, which is the safe direction to fail in.
 """
 
 from __future__ import annotations
 
 import re
+
+from .text import contraction_free, find_cue, is_negated
 
 SHORT_TEXT_CUES = {
     "Suicidal": (
@@ -25,22 +31,28 @@ SHORT_TEXT_CUES = {
     "Normal": ("happy", "joyful", "content", "feel fine", "feeling fine", "feel good", "feeling good", "calm"),
 }
 
+MAX_TOKENS = 12
+
 
 def short_text_semantic_hint(text: str) -> dict | None:
-    """Return one unambiguous cue for short text, otherwise abstain."""
-    normalized = re.sub(r"[^a-z0-9\s]", " ", text.lower())
-    normalized = re.sub(r"\s+", " ", normalized).strip()
+    """Return one unambiguous, non-negated cue for short text, otherwise abstain."""
+    normalized = re.sub(r"[^a-z0-9\s]", " ", contraction_free(text))
     tokens = normalized.split()
-    if not tokens or len(tokens) > 12:
+    if not tokens or len(tokens) > MAX_TOKENS:
         return None
 
     matches: dict[str, list[str]] = {}
-    padded = f" {normalized} "
     for label, cues in SHORT_TEXT_CUES.items():
         found = []
         for cue in cues:
-            if f" {cue} " in padded:
-                found.append(cue)
+            position = find_cue(tokens, cue)
+            if position is None:
+                continue
+            if is_negated(tokens, position):
+                # A negated cue means we do not understand the statement well enough
+                # to override the models, whichever label the cue belongs to.
+                return None
+            found.append(cue)
         if found:
             matches[label] = found
 
