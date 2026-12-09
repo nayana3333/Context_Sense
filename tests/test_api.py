@@ -269,3 +269,22 @@ def test_screenshot_phrase_triggers_safety_without_changing_model_output(client)
     assert payload["decision"]["model_prediction_preserved"] == "Suicidal"
     assert payload["safety"]["high_risk_language"] is True
     assert payload["safety"]["resources"]
+
+
+def test_everyday_text_is_classified_rather_than_sent_back_for_clarification(client):
+    payload = client.post(
+        "/api/v1/predict",
+        json={"statement": "Had a great day at the park with my friends, the weather was lovely.", "model": "svm"},
+    ).get_json()
+    assert payload["decision"]["status"] == "prediction_available"
+    assert payload["understanding"]["input_quality"]["out_of_domain"] is False
+
+
+def test_spanish_input_asks_for_clarification_instead_of_a_guess(client):
+    payload = client.post(
+        "/api/v1/predict",
+        json={"statement": "Estoy muy triste y no puedo dormir desde hace semanas.", "model": "svm"},
+    ).get_json()
+    assert payload["understanding"]["language"]["code"] == "es"
+    assert payload["decision"]["status"] == "needs_clarification"
+    assert payload["decision"]["presented_label"] is None
