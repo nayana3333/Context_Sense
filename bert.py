@@ -9,11 +9,15 @@ import numpy as np
 import pandas as pd
 import torch
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
-from transformers import AutoModelForSequenceClassification, AutoTokenizer, Trainer, TrainingArguments
+from transformers import (
+    AutoModelForSequenceClassification,
+    AutoTokenizer,
+    DataCollatorWithPadding,
+    Trainer,
+    TrainingArguments,
+)
 
-from mental_health.training_utils import ROOT, load_config, load_dataset, set_seed
+from mental_health.training_utils import ROOT, encode_labels, load_config, load_dataset, set_seed, split_corrected
 
 
 class EncodedDataset(torch.utils.data.Dataset):
@@ -25,8 +29,8 @@ class EncodedDataset(torch.utils.data.Dataset):
         return len(self.labels)
 
     def __getitem__(self, index):
-        item = {key: torch.tensor(value[index]) for key, value in self.encodings.items()}
-        item["labels"] = torch.tensor(self.labels[index])
+        item = {key: self.encodings[key][index] for key in self.encodings}
+        item["labels"] = int(self.labels[index])
         return item
 
 
@@ -35,24 +39,22 @@ def train() -> dict:
     seed = config["random_seed"]
     set_seed(seed)
     frame = load_dataset()
-    encoder = LabelEncoder().fit(config["labels"])
-    labels = encoder.transform(frame["status"])
-    train_texts, val_texts, train_labels, val_labels = train_test_split(
-        frame["statement"], labels, test_size=config["validation_fraction"], random_state=seed, stratify=labels
-    )
+    label_names = sorted(config["labels"])
+    labels = pd.Series(encode_labels(frame["status"], config["labels"]), index=frame.index)
+    # Same split as svm.py and lstm.py, so all three models are held out on identical rows.
+    train_ids, val_ids = split_corrected(frame, config)
+    train_texts, val_texts = frame["statement"].loc[train_ids], frame["statement"].loc[val_ids]
+    train_labels, val_labels = labels.loc[train_ids].to_numpy(), labels.loc[val_ids].to_numpy()
     tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
-    train_encodings = tokenizer(
-        train_texts.tolist(), truncation=True, padding=True, max_length=config["max_sequence_length"]
-    )
-    val_encodings = tokenizer(
-        val_texts.tolist(), truncation=True, padding=True, max_length=config["max_sequence_length"]
-    )
+    # Pad per batch (DataCollatorWithPadding), not to the dataset-wide maximum: much faster on CPU/GPU.
+    train_encodings = tokenizer(train_texts.tolist(), truncation=True, max_length=config["max_sequence_length"])
+    val_encodings = tokenizer(val_texts.tolist(), truncation=True, max_length=config["max_sequence_length"])
     train_data = EncodedDataset(train_encodings, train_labels)
     validation_data = EncodedDataset(val_encodings, val_labels)
-    id2label = {index: label for index, label in enumerate(encoder.classes_)}
+    id2label = dict(enumerate(label_names))
     model = AutoModelForSequenceClassification.from_pretrained(
         "bert-base-uncased",
-        num_labels=len(encoder.classes_),
+        num_labels=len(label_names),
         id2label=id2label,
         label2id={label: index for index, label in id2label.items()},
     )
@@ -86,6 +88,7 @@ def train() -> dict:
         args=arguments,
         train_dataset=train_data,
         eval_dataset=validation_data,
+        data_collator=DataCollatorWithPadding(tokenizer),
         compute_metrics=compute_metrics,
     )
     trainer.train()
@@ -96,11 +99,11 @@ def train() -> dict:
     tokenizer.save_pretrained(model_dir)
     (model_dir / "metadata.json").write_text(
         json.dumps(
-            {"version": "bert-v2", "metrics": metrics, "seed": seed, "labels": encoder.classes_.tolist()}, indent=2
+            {"version": "bert-v2", "metrics": metrics, "seed": seed, "labels": label_names}, indent=2
         ),
         encoding="utf-8",
     )
-    pd.DataFrame({"true_label": val_labels, "predicted_label": predictions}).to_csv(
+    pd.DataFrame({"row_id": val_ids, "true_label": val_labels, "predicted_label": predictions}).to_csv(
         ROOT / "preds" / "val_predictions_bert.csv", index=False
     )
     return metrics

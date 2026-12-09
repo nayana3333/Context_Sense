@@ -11,12 +11,18 @@ import pandas as pd
 import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader, Dataset
 
-from mental_health.training_utils import ROOT, load_config, load_dataset, mlflow_run, set_seed
+from mental_health.training_utils import (
+    ROOT,
+    encode_labels,
+    load_config,
+    load_dataset,
+    mlflow_run,
+    set_seed,
+    split_corrected,
+)
 
 
 def tokenize(text: str) -> list[str]:
@@ -70,11 +76,11 @@ def train() -> dict:
     seed = config["random_seed"]
     set_seed(seed)
     frame = load_dataset()
-    encoder = LabelEncoder().fit(config["labels"])
-    labels = encoder.transform(frame["status"])
-    train_texts, val_texts, train_labels, val_labels = train_test_split(
-        frame["statement"], labels, test_size=config["validation_fraction"], random_state=seed, stratify=labels
-    )
+    label_names = sorted(config["labels"])
+    labels = pd.Series(encode_labels(frame["status"], config["labels"]), index=frame.index)
+    train_ids, val_ids = split_corrected(frame, config)
+    train_texts, val_texts = frame["statement"].loc[train_ids], frame["statement"].loc[val_ids]
+    train_labels, val_labels = labels.loc[train_ids].to_numpy(), labels.loc[val_ids].to_numpy()
 
     counter = Counter(token for text in train_texts for token in tokenize(text))
     vocab = {word: index + 2 for index, (word, _) in enumerate(counter.most_common(config["max_features"]))}
@@ -87,7 +93,7 @@ def train() -> dict:
     validation_loader = DataLoader(validation_data, batch_size=64, collate_fn=collate)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = LSTMClassifier(len(vocab), len(encoder.classes_)).to(device)
+    model = LSTMClassifier(len(vocab), len(label_names)).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.CrossEntropyLoss()
     epochs = int(os.getenv("EPOCHS", "20"))
@@ -125,9 +131,9 @@ def train() -> dict:
                 "vocab_size": len(vocab),
                 "embed_dim": 128,
                 "hidden_dim": 128,
-                "output_dim": len(encoder.classes_),
+                "output_dim": len(label_names),
                 "max_length": max_length,
-                "labels": encoder.classes_.tolist(),
+                "labels": label_names,
                 "metrics": metrics,
                 "seed": seed,
             },
@@ -135,7 +141,7 @@ def train() -> dict:
         ),
         encoding="utf-8",
     )
-    pd.DataFrame({"true_label": val_labels, "predicted_label": predictions}).to_csv(
+    pd.DataFrame({"row_id": val_ids, "true_label": val_labels, "predicted_label": predictions}).to_csv(
         ROOT / "preds" / "val_predictions_lstm.csv", index=False
     )
     return metrics

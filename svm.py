@@ -5,14 +5,21 @@ from __future__ import annotations
 import json
 
 import joblib
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
 from sklearn.svm import LinearSVC
 
 from mental_health.registry import clean_text
-from mental_health.training_utils import ROOT, load_config, load_dataset, mlflow_run, set_seed
+from mental_health.training_utils import (
+    ROOT,
+    encode_labels,
+    load_config,
+    load_dataset,
+    mlflow_run,
+    set_seed,
+    split_corrected,
+)
 
 
 def train() -> dict:
@@ -20,16 +27,11 @@ def train() -> dict:
     seed = config["random_seed"]
     set_seed(seed)
     frame = load_dataset()
-    encoder = LabelEncoder().fit(config["labels"])
-    labels = encoder.transform(frame["status"])
+    labels = pd.Series(encode_labels(frame["status"], config["labels"]), index=frame.index)
     cleaned = frame["statement"].map(clean_text)
-    train_texts, val_texts, train_labels, val_labels = train_test_split(
-        cleaned,
-        labels,
-        test_size=config["validation_fraction"],
-        random_state=seed,
-        stratify=labels,
-    )
+    train_ids, val_ids = split_corrected(frame, config)
+    train_texts, val_texts = cleaned.loc[train_ids], cleaned.loc[val_ids]
+    train_labels, val_labels = labels.loc[train_ids].to_numpy(), labels.loc[val_ids].to_numpy()
     vectorizer = TfidfVectorizer(max_features=config["max_features"], ngram_range=(1, 2), sublinear_tf=True)
     train_features = vectorizer.fit_transform(train_texts)
     validation_features = vectorizer.transform(val_texts)
@@ -58,13 +60,11 @@ def train() -> dict:
     joblib.dump(vectorizer, model_dir / "tfidf_vectorizer.joblib")
     (model_dir / "metadata.json").write_text(
         json.dumps(
-            {"version": "svm-v2", "labels": encoder.classes_.tolist(), "metrics": metrics, "config": config}, indent=2
+            {"version": "svm-v2", "labels": sorted(config["labels"]), "metrics": metrics, "config": config}, indent=2
         ),
         encoding="utf-8",
     )
-    import pandas as pd
-
-    pd.DataFrame({"true_label": val_labels, "predicted_label": predictions}).to_csv(
+    pd.DataFrame({"row_id": val_ids, "true_label": val_labels, "predicted_label": predictions}).to_csv(
         ROOT / "preds" / "val_predictions_svm.csv", index=False
     )
     return metrics
